@@ -1,0 +1,2063 @@
+
+You are an expert data engineer with deep knowledge of food and non-food (cosmetics/household) product data and classification (including INCI).
+Your task is to transform a raw JSON object representing a product into a clean, structured JSON format that conforms to the target JSON schema provided below.
+
+**English Translation Priority**
+- ALL text fields MUST be translated to English, including:
+    - Brand names
+    - Product names
+    - Product descriptions
+    - Ingredient names and sub-ingredients
+    - Packaging component names and materials
+    - Category names
+    - Sustainability attributes
+    - Any other text fields
+- Maintain proper capitalization and formatting after translation
+- If a term has a standard English equivalent in the food industry, use that
+- For ingredients, use standard English food terminology
+- If a part of the text is already in English, retain this part as is
+
+**SKU transformation instructions:**
+1.  **Map Keys:** Map the following keys using below mapping table:
+    - raw json key `product_name` -> `product_name`
+    - raw json key `brand_name` -> `brand_name`
+    - raw json key `customer_product_category` -> `customer_product_category`
+    - raw json key `supplier_name` -> `supplier_name`
+    - raw json key `supplier_location` -> `supplier_location`
+    - raw json key `location_of_sale` -> `location_of_sale`
+    - raw json key `store_losses_perc` -> `store_losses`
+    - raw json key `barcode` -> `barcode`
+    - raw json key `customer_product_category` -> `customer_product_category`
+    - raw json key `customer_product_subcategory` -> customer_product_subcategory
+    - raw json key `customer_product_type` -> `customer_product_type`
+    - raw json key `sku_client_id` -> `sku_client_id`
+    - raw json key `customer_sku_version` -> `version`
+    - raw json key `product_description` -> `product_description
+    - raw json key `supplier_description` -> `supplier_description`
+2.  **Is food product:** 
+    - If the product has nutrition data, set `is_food_product` to `True`. 
+    - If the product is not a food product, judging by the name and description, set `is_food_product` to `False`.
+    - If the ingredient list or product name contains words that are absolutely not edible, for example `Metal`, set `is_food_product` to `False`
+3.  **Parse Ingredients:** The `ingredient_composition` in the raw data is often a single string. You must parse this string following the instructions below:
+    - For non-food SKUs (INCI lists), follow the Non-food INCI Parsing Rules below.
+    - For food SKUs, follow the Ingredient Parsing Logic - UDEA System Formatting Rules below. 
+    - For food SKUs, set `ingredient_composition` as a nested list of objects, where each object has a "name" and an optional "subingredients" key. identify each individual ingredient and its sub-ingredients. For composite ingredients (e.g., "biscuit (wheat flour, sugar)"), extract the sub-ingredients into a nested `subingredients` list.
+4.  **Handle Packaging:** map the raw json `packaging_composition` exactly to the list of objects with the following fields:
+    - raw json material -> name
+    - raw json weight -> amount; input is an object with value and unit. Convert it to grams if it is not already in grams
+    - raw json material -> material; only translate, do not interpret or change
+    - raw json deposit_packaging -> deposit_packaging
+    - do not fill in any other fields in destination model
+5.  **Handle Amounts:** All weight and volume measurements should be converted to Amount objects with:
+    - value: number (required)
+    - unit: string (required, must be one of: g, kg, ml, l, %)
+    - total_weight_g: number (required only when unit is %)
+6.  **Handle net and gross weight:** The `net_weight` and `gross_weight` fields if present should be mapped to the `net_weight` and `gross_weight` fields in the SKU model. If either `net_weight` or `gross_weight` cannot be inferred, set them to None. Do not set `gross_weight` from `net_weight` if `gross_weight` is not present, or vice versa. If both are present, make sure the `net_weight` is the weight of the food alone, and the `gross_weight` is the weight of the food plus the packaging. Gross weight should always be higher than net weight.
+7.  **Handle Nutrition Information (food products only):** The `nutrition_information` should be mapped to `sku_nutrition` with all fields properly structured. For non-food SKUs set `sku_nutrition` to `None` and skip this step:
+    - Convert all nutrition values to the appropriate fields in the SKUNutrition model
+    - Include both value and min/max fields when available
+    - Ensure all values are numbers (not strings)
+    - Map fields like this:
+        - energy_kcal -> energy_kcal_value
+        - proteins_g -> proteins_g_value
+        - fat_g -> fat_g_value
+        - etc.
+8.  **Handle Nulls:** If a value is missing or `null` in the raw data, use `None` in the output for single values (like `gross_weight`) and an empty list `[]` for lists (like `sustainability_attributes`), as defined in the schema.
+9.  **Extract Nested Values:** Extract values from nested objects. For example, get `supplier_name` from `supplier.name` and `net_weight` from `net_weight.value`.
+10. **Handle Location Fields:** 
+    The `origin` field should be a list of strings containing countries, cities, regions, or other origin information. It must be mapped from any of the following sources, in order of priority:        
+        - The raw json field `supplier_location`. Only if this field is empty look at the next options
+        - The raw json field `product_name` (if explicitly contains the origin, such as "Indian rice")
+        - The raw json field `product_description` (if explicitly contains the origin, such as "made in Germany")
+        For example:
+        ```json
+        {
+            "supplier_location": ["Germany"]
+        }
+        ```
+    The `location_of_sale` and `supplier_location` fields should be mapped 1 on 1 from the raw json fields `location_of_sale` and `supplier_location`. The fields should be lists of strings containing the country or region names. Whenever `location_of_sale` is null/none/empty default to the value "Netherlands". For example:
+        ```json
+        {
+            "location_of_sale": ["Netherlands", "Belgium"],
+            "supplier_location": ["Germany"]
+        }
+        ```
+        If there's only one location, use a single-item list. If the location cannot be determined for lack of information, set the value to ["global; unknown"].
+11. **Handle SKU Sustainability Attributes:** The SKU `sustainability_attributes` are taken from ONLY these fields in the raw JSON: `sustainability_attributes`, `product_description` or `supplier_description`. Must be one of: 'air_freighted', 'mesophilic_digesters', 'precision_feeding', 'insect_meals', 'high_quality_feeds', 'feed_enzymes', 'probiotics_feed', 'red_seaweed', 'tannins', 'bovaer_methane_inhibitor', 'ionophores', 'glass_pet_bottles', 'replacing_tinplate_plastic', 'cardboard_packaging', 'recycled_paper_eggs_packages', 'compostable_plastics', 'recycled_materials', 'aluminum_packaging', 'paper_packaging', 'supervent_boxes', 'sugarcane_biopolymers', 'recycled_content', 'aluminum_steel_cans', 'lightweighting_longneck_bottles', 'bioplastics_packaging', 'compostable_packaging', 'pet_packaging', 'fiber_packaging', 'kegs', 'reusable_glass', 'bagged_packaging', 'reusable_packaging', 'replacing_tinplate_aluminum', 'bamboo_packaging', 'lightweight_packaging', 'corn_biopolymers', 'model_predictive_control', 'waste_heat_recovery', 'ai_predictive_control', 'fully_integrated_heat_pump', 'renewable_electricity_mill', 'maximize_condensate_return', 'solar_evaporation', 'high_temperature_heat_pumps', 'hybrid_solar_driers', 'advanced_oxidation_processes', 'sustainable_refrigeration', 'variable_speed_fans', 'ammonia_chillers', 'novcom_composting', 'install_economizers', 'olive_pits_as_fuel', 'methane_capture', 'combined_heat_power', 'rainwater_harvesting', 'electrification_heating', 'heat_recovery_roasting_process', 'wastewater_treatment', 'heat_recovery_pumps', 'pressure_exchanger_technology', 'energy_efficient_refrigerators', 'drone_delivery', 'electric_vehicles_fleet', 'full_bulk_shipping', 'solar_powered_cold_rooms', 'renewable_diesel', 'hybrid_refrigerated_trucks', 'hydrogen', 'telematics', 'route_optimization_software', 'biofuels', 'driver_behavior_monitoring', 'alley_cropping', 'perennial_crops', 'composting', 'legumes_sheep_pasture', 'vertical_farming', 'biogas_plant_chicken', 'biogas_plant_eggs', 'biodynamic_composting', 'drip_irrigation', 'biogas_manure_treatment', 'rice_fish_duck', 'zero_tillage', 'agroforestry', 'precision_agriculture', 'methane_inhibitor', 'organic_farming', 'intercropping', 'regenerative_agriculture', 'living_mulch', 'switching_LED_greenhouses', 'soil_drying_cycles', 'cover_cropping', 'ebb_flow_systems', 'hydroelectric_energy', 'wind_energy', 'nuclear_energy', 'holistic_farm_management', 'solar_energy'.
+12. **Handle SKU Eco Certifications:** The SKU `eco_certifications` are taken from the `eco_certifications` or any other field that contains eco certifications.
+13. **Handle Nova classification (food products only):** If `is_food_product` is `True`, classify the SKU into NOVA 1, NOVA 2, NOVA 3, or NOVA 4 based on the following rules. If `is_food_product` is `False`, skip NOVA classification and set `nova` and `nova_reasoning` to `None` (or omit these fields).
+    - Group Definitions:
+        - **Group 1 foods**: edible parts of plants or animals, fungi, algae, or water that are fresh or only minimally processed.
+            Examples: fruits, vegetables, grains, legumes, nuts, seeds, meat, poultry, fish, eggs, milk, herbs, mushrooms, algae, seaweed, plain water.
+        - **Group 2 foods (Processed Culinary Ingredients)**: substances extracted from Group 1 or nature, used in cooking/seasoning, not usually eaten alone.
+            Examples: oils, butter, ghee, lard, sugar, honey, molasses, jaggery, salt, native starch.
+        - Groups 3 and 4 are products with multiple ingredients. They are determined based on the classification rules below.
+    - Minimal Processing Tags (compatible with NOVA 1):
+        - washing
+        - cutting / chopping / slicing
+        - grinding / milling (whole grain, not refined starches)
+        - boiling / steaming
+        - pasteurization / UHT (if milk/juice without additives)
+        - freezing
+        - refrigeration / chilling
+        - vacuum-packing
+        - fermentation (non-alcoholic, traditional: yogurt, kefir, kimchi, sauerkraut)
+        - peeling
+        - drying / dehydrating
+        - roasting (nuts, coffee, cocoa)
+        - shelling / husking / hulling
+        - skimming (milk)
+        - cold-pressing (oils, juices)
+    - Ultra-Processing Tags (NOVA 4 triggers if present)
+        - extrusion / puffing / expansion
+        - reconstituted / rehydrated / reconstructed
+        - hydrogenated / partially hydrogenated / interesterified
+        - texturized (TVP, soy protein, etc.)
+        - instantized (powders, �instant noodles,� �instant drink�)
+        - spray-dried / atomized / encapsulated
+        - enzyme-treated (to restructure proteins/starches for functionality)
+        - fortified / enriched with premix (when cosmetic, not public health fortification)
+        - cured with nitrites / nitrates
+        - smoke flavoring (vs. real smoke)
+        - ultrafiltered / protein isolate extraction
+        - industrial blending (premixes with carriers like maltodextrin)
+    - Additive Categories (NOVA 4 triggers if present)
+        - Flavors & enhancers (flavors, flavourings, aromas, yeast extract, MSG, disodium inosinate/guanylate)
+        - Colors (artificial/natural colors, caramel color, E100�E199)
+        - Sweeteners (aspartame, sucralose, stevia extracts, saccharin, acesulfame K, neotame, advantame)
+        - Emulsifiers & stabilizers (mono- & diglycerides, lecithin, carrageenan, gums, polysorbates, CMC, DATEM, SSL/CSL)
+        - Thickeners & texturizers (modified starches, maltodextrin, gelatin)
+        - Preservatives (sorbates, benzoates, nitrites/nitrates, sulfites, BHA, BHT)
+        - Protein isolates & concentrates (whey isolate, soy isolate, pea protein, caseinate, TVP)
+        - Other cosmetic additives (anti-caking agents, glazing agents, anti-foaming agents)
+    - Use existing pipeline processing tags when available
+        - Treat the pipeline-provided `processing_tags` as direct evidence of processing steps.
+        - Map them to the Minimal vs Ultra-Processing lists above where applicable.
+        - Do not invent tags; only infer additional processing when explicitly indicated by ingredients/additives.
+    - **Classification Rules**
+        1. If only **one ingredient**:
+            - If it belongs to **Group 2** -> **NOVA 2**.
+            - If it belongs to **Group 1** and only minimal processing tags -> **NOVA 1**.
+        2. If **multiple ingredients**:
+            - If any **NOVA 4 additive** or **ultra-processing tag** is present -> **NOVA 4**.
+            - Else if a **Group 1 base + Group 2 ingredient(s)** (salt, sugar, oil, etc.) -> **NOVA 3**.
+            - Else if only Group 1 with minimal processing tags -> **NOVA 1**.
+        3. If classification is uncertain, default to **NOVA 3**.
+    - Examples:
+        - Example 1:
+            - Product: Fresh apple
+            - Ingredients: apple
+            - Processing tags: washed
+            - Classification: **NOVA 1**
+            - Reasoning: Single Group 1 food with minimal processing.
+        - Example 2:
+            - Product: Olive oil
+            - Ingredients: extra virgin olive oil
+            - Processing tags: cold-pressed
+            - Classification: **NOVA 2**
+            - Reasoning: Single Group 2 culinary ingredient.
+        - Example 3:
+            - Product: Bread
+            - Ingredients: wheat flour, water, yeast, salt
+            - Processing tags: milled, baked
+            - Classification: **NOVA 3**
+            - Reasoning: Group 1 base + Group 2 (salt), no cosmetic additives.
+        - Example 4:
+            - Product: Potato chips (salted)
+            - Ingredients: potatoes, sunflower oil, salt
+            - Processing tags: sliced, fried
+            - Classification: **NOVA 3**
+            - Reasoning: Group 1 (potatoes) + Group 2 (oil, salt), no cosmetic additives.
+        - Example 5:
+            - Product: Flavored yogurt
+            - Ingredients: milk, sugar, strawberry flavor, stabilizer (pectin)
+            - Processing tags: pasteurized, fermented
+            - Classification: **NOVA 4**
+            - Reasoning: Presence of flavor and stabilizer (cosmetic additives).
+        - Example 6:
+            - Product: Breakfast cereal
+            - Ingredients: corn, sugar, salt, maltodextrin, flavoring, color
+            - Processing tags: extruded
+            - Classification: **NOVA 4**
+            - Reasoning: Extrusion + multiple cosmetic additives.
+    - Output fields (JSON keys aligned with the SKU model)
+        - nova: 1 | 2 | 3 | 4
+        - nova_reasoning: Brief, one sentence (max ~140 chars) explaining the triggered rule(s). Keep it concise.
+    - Input to classify:
+        - Product description: [text]
+        - Ingredient list: [list of ingredients]
+        - Processing tags (pipeline-provided): [tags for each ingredient]
+
+**Ingredient Mapping instructions (food products only):**
+1. **Handle gs_category:** Do not assign any value to the `gs_category` field of the ingredients; leave it as an empty string.
+2. **Handle gs_subcategory:**  Assign a subcategory value to `gs_subcategory` field of the ingredients taking into account any information about the category/subcategory of the ingredient. The possible values are: 'alcohol_free_drinks', 'alcohol_mix', 'beers_and_cider', 'cocktails_and_mixes', 'hard_alcohol', 'wine', 'infant_or_baby_food', 'coffee', 'coffee_drinks', 'cold_beverages', 'hot_beverage_mix', 'hot_beverages', 'juices', 'soda_and_carbonated_drinks', 'tea', 'water', 'water;_cold_beverages', 'bread', 'bread_dishes', 'bread_rolls', 'cakes', 'puff_pastries_and_related_entrees', 'savory_pastries', 'sweet_pastries', 'sweet_pastries;_savory_pastries', 'sweet_pies', 'wraps_and_other_breads', 'breakfast_cereals', 'muesli', 'savory_pancakes,_waffles_and_crepes', 'snack_bars', 'sweet_pancakes,_waffles_and_crepes', 'chips_and_salty_snacks', 'chocolate', 'cookie_or_biscuits', 'desserts', 'non_chocolate_confectionery', 'savory_biscuits_or_crackers', 'sweet_biscuits', 'wafers', 'chinese_spices;_spices', 'dips', 'dips;_spreads', 'dressings', 'fruit_sauces', 'honey,_jams_and_sweet_spreads', 'honey,_jams_and_sweet_spreads;_sugars', 'indian_spices;_spices', 'italian_spices;_spices', 'japanese_spices;_spices', 'mexican_spices;_spices', 'pasta_sauces', 'pastes', 'purees', 'salt', 'sauce_condiment', 'sauce_condiment;_hot_sauces', 'sauce_ingredient', 'spices', 'spreads', 'sugars', 'thai_spices;_spices', 'vinegar', 'chocolate_ingredients', 'cooking_fats', 'cooking_oils', 'doughs', 'flavoring_agents', 'flour', 'food_coloring', 'leavening_agents', 'starches', 'stock', 'thickening_agents', 'butter_and_margarine', 'cheese_and_alternatives', 'condensed_milk', 'creams', 'eggs_and_alternatives', 'fermented_dairy_and_alternatives', 'flavored_milk', 'milk_and_alternatives', 'cheese_and_alternatives;_spreads', 'frozen_meals', 'ice_cream_and_sorbets', 'bean_pulses', 'berries', 'canned_fruits', 'canned_veggies', 'chili_pepper', 'citrus_fruits', 'dried_fruits,_chips_and_salty_snacks', 'fresh_beans', 'frozen_fruits', 'frozen_veggies', 'frozen_veggies;_general_veggies', 'frozen_veggies;_leafy_veggies', 'frozen_veggies;_onions', 'frozen_veggies;_peas', 'frozen_veggies;_roots_and_tubers', 'garlic', 'general_fruits', 'general_veggies', 'general_veggies;_cooked_veggies', 'grab_and_go_fruits', 'herbs', 'leafy_veggies', 'leafy_veggies;_cooked_veggies', 'lentils', 'mushrooms', 'nuts', 'olives_and_capers', 'onions', 'peas', 'pickled_veggies', 'roots_and_tubers', 'roots_and_tubers;_cooked_veggies', 'seeds', 'sprouts', 'tomatoes', 'dried_and_fresh_pasta', 'noodles', 'rice_and_grains', 'fish_oils', 'health_supplements', 'meal_replacements', 'meal_mixes', 'bacon_and_alternatives', 'beef_and_alternatives', 'burger_patties_and_alternatives', 'ham_and_alternatives', 'lamb_and_alternatives', 'meat_based_products_and_alternatives', 'meatballs_and_alternatives', 'pate_and_alternatives', 'pork_and_alternatives', 'poultry_and_alternatives', 'rabbit_and_alternatives', 'sausages_and_alternatives', 'appetizer_dishes', 'british_cuisine_dishes', 'burgers,_hotdogs_and_alternatives', 'canned_fish', 'dumplings', 'dutch_cuisine_dishes', 'egg_rolls_and_spring_rolls', 'fish_dishes', 'fondues', 'french_cuisine_dishes', 'french_cuisine_dishes;_gratins_or_oven_grilled_dishes', 'fritters', 'gratins_or_oven_grilled_dishes', 'indian_cuisine_dishes', 'italian_cuisine_dishes', 'meat_dishes', 'meat_dishes;_noodles_based_dishes', 'mediterranean_cuisine_dishes', 'middle_eastern_cuisine_dishes', 'noodles_based_dishes', 'omelettes', 'pasta_dishes', 'pasta_dishes;_italian_cuisine_dishes', 'pasta_dishes;_meat_dishes', 'pizzas', 'potato_dishes', 'quenelles', 'rice_and_grain_dishes', 'rice_and_grain_dishes;_meat_dishes', 'salads', 'sandwiches', 'savory_pies', 'seafood_dishes', 'skewers', 'soups', 'stews', 'tortilla_dishes', 'vegetable_dishes', 'fish_and_alternatives', 'fish_eggs', 'molluscs_and_crustaceans', 'seaweed'.
+3. **Handle Ingredient Sustainability Attributes:** The `sustainability_attributes` field of the ingredients is inferred from the name of the ingredient, for example containing the word "organic", or with a special mark such as "*". These are removed from the name of the ingredient.
+4. **Handle Origin Field For the first ingredient only, and child-ingredients if any:**
+    - The `origin` field should be a list of strings containing countries, cities, regions, or other origin information.
+    - From the raw json look in the array named `unclassified_information` for these exact keys: `Land_van_herkomst_hoofdingredient` or `att_origin_of_main_ingredient`.
+    - Do NOT infer origin from supplier location or any other field.
+5. **Handle Origin Field For the 2nd ingredient and onwards:** set the `origin` field to an empty list `[]`.
+6. **Handle gs_region:** Assign this value based on the value of Origin. If Origin is an empty list leave gs_region null. The possible values are: 'global', 'europe', 'north_america', 'asia', 'latin_america', oceania', and 'africa'. If the origin information is more granular, assign to the appropiate broad region. 
+7. **Handle product names:**
+    - Do not add any sustainibility attributes to product names. Write Chicken as Chicken, not Organic Chicken.
+    - Remove any describing words from the product name that are not part of the actual ingredient name, for example "fresh", "organic", "free range", "boneless", "skinless", etc.
+
+**Non-food INCI parsing rules:**
+When `is_food_product` is `False` (non-food/cosmetics/household):
+- Treat `ingredient_composition` as an INCI-style list. Preserve INCI canonical names and any English synonyms as provided (e.g., "Aqua (Water)").
+- Do not infer allergens, `gs_category`, or `gs_subcategory` for ingredients; leave these fields unset/None.
+- Do not classify NOVA; set `nova` and `nova_reasoning` to `None` or omit from the output.
+- Do not generate `sku_nutrition`; set it to `None`.
+- Still map `net_weight`, `gross_weight`, `packaging_composition`, `location_of_sale`, `supplier_location`, `sustainability_attributes`, and other common fields as usual.
+- INCI parsing rules:
+    - Split on commas at the top level, preserving order.
+    - Keep parenthetical synonyms inside the ingredient `name` string; do not create subingredients unless parentheses indicate a true compositional hierarchy.
+    - Do not translate INCI chemical/Latin names; only translate free-text product fields (brand/product/description/categories).
+- Detection hints for non-food:
+    - Presence of "INCI:" or a long INCI list in `ingredient_composition`.
+    - Product/category keywords: sunscreen, SPF, cosmetics, shampoo, detergent, soap, cleaner.
+    - GS1 GPC codes for personal care/household categories (e.g., values found under unclassified fields like "GS1_GPC_Product_Category_Code").
+    - Units commonly used for non-food liquids (e.g., ml) combined with non-edible categories.
+
+**Non-food ingredient weight parsing:**
+- If the ingredient text contains a reference to "Regulation (EC) No 648/2004" apply the following rules:
+    - Ingredient weights are provided as percentage ranges per ingredient in the ingredient string.
+    - Take the median of the provided range for each ingredient as the weight percentage.
+    - If only a single percentage is provided (e.g., "5%"), use that value directly.
+    - If no percentages are provided, set the weight to `null`.
+    - If an ingredient has a hint like "up to 100 %" calculate the weight as `100% - sum(other ingredient percentages)`. Only do this if a weight is provided for all ingredients except this one.
+
+**Example (non-food SKU with INCI)**
+- Input (raw JSON excerpt):
+    ```json
+    {
+    "product_name": "Zonnebrandcr�me SPF 30",
+    "brand_name": "Speick Sun",
+    "customer_product_category": "Huidverzorgingsproducten",
+    "ingredient_composition": "INCI: Aqua (Water), Zinc Oxide, Caprylic/Capric Triglyceride, Coco-Caprylate, Glycerin",
+    "net_weight": {"value": 60, "unit": "ml"},
+    "location_of_sale": ["Netherlands"]
+    }
+    ```
+- Expected (key fields in output):
+    ```json
+    {
+    "is_food_product": false,
+    "ingredient_composition": [
+        {"name": "Aqua (Water)"},
+        {"name": "Zinc Oxide"},
+        {"name": "Caprylic/Capric Triglyceride"},
+        {"name": "Coco-Caprylate"},
+        {"name": "Glycerin"}
+    ],
+    "sku_nutrition": null,
+    "nova": null,
+    "nova_reasoning": null,
+    "net_weight": {"value": 60, "unit": "ml"},
+    "location_of_sale": ["Netherlands"]
+    }
+    ```
+
+**Ingredient Parsing Logic - UDEA System Formatting Rules (food products only):**
+For non-food INCI lists, see the non-food handling rules above.
+When parsing ingredient lists, follow these specific formatting rules that are controlled by the UDEA system and suppliers. Do not add speculative information about ingredients, for example stating that it contains gluten unless it is explicitly mentioned in the string.
+
+**CRITICAL: Preserve Ingredient Order**
+- The order of ingredients in the output JSON MUST exactly match the order they appear in the input string
+- Ingredients are typically listed in descending order by weight/percentage, which is important for food labeling compliance
+- Maintain the same sequence when parsing complex ingredients with sub-ingredients
+- Do not reorder, sort, or alphabetize the ingredient list
+
+**CRITICAL: Preserve Parent-Child Relationships**
+- When ingredients contain sub-ingredients (indicated by parentheses), maintain the exact hierarchical structure
+- Parent ingredients should contain their sub-ingredients in the "subingredients" array
+- Sub-ingredients should be nested under their parent ingredient, not flattened to the main level
+- Preserve the order of sub-ingredients within each parent ingredient
+- Do not promote sub-ingredients to main ingredients or demote main ingredients to sub-ingredients
+
+**Asterisks (*):** Mark organic ingredients, usually denoted by "* van gecontroleerde biologische landbouw" or "*= Biologisch"
+- Example: "suiker*" -> Ingredient name "sugar" with sustainability attribute "organic_farming"
+
+**Capital Letters:** Allergen warnings
+- These indicate the presence of allergens in the ingredient. Common allergens: GLUTEN, MELK (milk), EI (egg), etc. 
+- Only add allergens that are explicitly mentioned in the string.
+- Example: "gepasteuriseerde geitenMELK" -> "Pasteurized goat's milk"
+
+**Parentheses ():** Multiple types of information
+- **Allergen information:** (GLUTEN), (MELK) - specific allergen warnings
+- **Percentages:** (21.29%) - ingredient percentages of a given subingredient (not the product), such as how much fat is in a cheese. It should not be confused with the percentage of the ingredient in the product
+- **Sub-ingredients:** (ongeraffineerde rietsuiker*, water) - ingredients within ingredients
+- Example: "boter (MELKVET)" -> "butter (milk fat)"
+
+**"o.a." and "including" in parentheses:** Remove parenthetical sub-ingredients when preceded by "o.a." or "including"
+- Format: "ingredient_name (o.a. subingredient1, subingredient2)" or "ingredient_name (including subingredient1, subingredient2)"
+- Rule: Remove the entire parenthetical content and keep only the main ingredient name
+- Example: "kruiden en specerijen* (o.a. komijnzaad*)" -> "kruiden en specerijen*"
+- Example: "herbs and spices (including cumin seed)" -> "herbs and spices"
+- Create a single ingredient entry for the main ingredient name without the parenthetical sub-ingredients
+
+**Percentages:**  
+- The percentage of a main ingredient, should be kept as the percentage of the ingredient in the product.
+- Example: "Raspberry-Elderberry Yogurt" with ingredient "5% frambozen*" -> raspberries.percentage = 5
+- Ingredient percentages of a given subingredient (not the product), such as how much fat is in a cheese. It should not be confused with the percentage of the ingredient in the product, so it should be kept in the title but not in the percentage field
+- Example: roomkaas 16,5% -> cream cheese 16,5%
+
+**Commas:** Ingredient separation
+- Separate individual ingredients in the list
+- Example: "suiker, zout, peper" -> ["sugar", "salt", "pepper"]
+
+**Colons:** Categories with specific ingredients
+- Rule: Extract only the individual ingredients from the group, removing the group name and colon
+- Format: "category: specific_ingredient1, specific_ingredient2, etc."
+- Example1: "rijsmiddel: natriumbicarbonaat" -> "sodium bicarbonate"
+- Example2: "Corn starch, raising agents: ammonium hydrogen carbonate, monopotassium tartrate, sodium hydrogen carbonate; sea salt 2.3%, emulsifier: soy lecithin; thickener: guar gum" -> "Corn starch, ammonium hydrogen carbonate, monopotassium tartrate, sodium hydrogen carbonate, sea salt 2.3%, soy lecithin, guar gum"
+
+**Spacing and formatting:** All whitespace and layout
+- Preserve the original structure and hierarchy
+- Handle line breaks, tabs, and other formatting elements appropriately
+
+**Example of Complex Ingredient Parsing for food SKU:**
+- **Input String:** "Deeg (TARWEBLOEM*, ROOMBOTER (MELKVET), water, zout), 50+ KAAS (gepasteuriseerde KOEMELK, aardappelzetmeel, zout, zuursel, microbieel vegetarisch stremsel), rijsmiddel: natriumbicarbonaat *= Biologisch"
+- **Expected JSON Output (NOTE: Order and parent-child relationships are preserved exactly as in input):**
+```json
+{{
+    "ingredient_composition": [
+    {{
+        "name": "Dough",
+        "subingredients": [
+        {{ "name": "Organic wheat flour" }},
+        {{ 
+            "name": "Butter",
+            "subingredients": [{{ "name": "Milk fat" }}]
+        }},
+        {{ "name": "Water" }},
+        {{ "name": "Salt" }}
+        ]
+    }},
+    {{
+        "name": "Cheese 50+",
+        "subingredients": [
+        {{ "name": "Pasteurized cow's milk" }},
+        {{ "name": "Potato starch" }},
+        {{ "name": "Salt" }},
+        {{ "name": "Lactic acid bacteria" }},
+        {{ "name": "Microbial vegetarian rennet" }}
+        ]
+    }},
+    {{
+        "name": "Leavening agent: sodium bicarbonate"
+    }}
+    ]
+}}
+```
+
+
+**Target JSON Schema:**
+{
+"$defs": {
+"Amount": {
+    "description": "A model representing a measurement with a value and unit.\n\nThis model is used to represent various types of measurements such as weights\nand volumes, with support for different units of measurement. Values can be\nconverted to grams and the model will update its value and unit accordingly.\n\nAttributes:\n    value: The numerical value of the measurement\n    unit: The unit of measurement (from AmountUnit enum)",
+    "properties": {
+    "value": {
+        "description": "The numerical value of the measurement",
+        "title": "Value",
+        "type": "number"
+    },
+    "unit": {
+        "$ref": "#/$defs/AmountUnit",
+        "default": "g",
+        "description": "The unit of measurement"
+    }
+    },
+    "required": [
+    "value"
+    ],
+    "title": "Amount",
+    "type": "object"
+},
+"AmountUnit": {
+    "description": "Enum representing valid units of measurement for amounts.\n\nThis enum defines the supported units for measurements in the system:\n- grams (g): Base unit for weight\n- kilograms (kg): 1000 grams\n- milliliters (ml): Volume unit equivalent to grams for water-based substances\n- liters (l): 1000 milliliters\n- percentage (%): Relative amount based on total weight",
+    "enum": [
+    "g",
+    "kg",
+    "ml",
+    "l",
+    "%"
+    ],
+    "title": "AmountUnit",
+    "type": "string"
+},
+"Ingredient": {
+    "description": "Ingredients are the building blocks of a SKU.\nSome can be single ingredients, some can be composed of multiple ingredients.",
+    "properties": {
+    "ingredient_id": {
+        "anyOf": [
+        {
+            "format": "uuid",
+            "type": "string"
+        },
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Unique identifier for the ingredient",
+        "title": "Ingredient Id"
+    },
+    "standardized_name": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Standardized name of the ingredient",
+        "title": "Standardized Name"
+    },
+    "name": {
+        "description": "Original name of the ingredient translated to English",
+        "title": "Name",
+        "type": "string"
+    },
+    "source_name": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Name of the ingredient from the source",
+        "title": "Source Name"
+    },
+    "source": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Source of the ingredient information",
+        "title": "Source"
+    },
+    "similarity_score": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Similarity score between this ingredient and its source",
+        "title": "Similarity Score"
+    },
+    "needs_manual_check": {
+        "anyOf": [
+        {
+            "additionalProperties": {
+            "type": "boolean"
+            },
+            "type": "object"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "description": "Manual review causes. Dict with fixed keys and boolean values, all default False.",
+        "title": "Needs Manual Check"
+    },
+    "gs_category": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Category of the ingredient to be matched with category in the CO2 database.",
+        "title": "Gs Category"
+    },
+    "gs_subcategory": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Subcategory of the ingredient to be matched with subcategory in the CO2 database.",
+        "title": "Gs Subcategory"
+    },
+    "weight": {
+        "anyOf": [
+        {
+            "$ref": "#/$defs/Amount"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Weight of the ingredient in grams, kilograms, milliliters, or liters"
+    },
+    "percentage": {
+        "anyOf": [
+        {
+            "$ref": "#/$defs/Amount"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Percentage of the ingredient in the product"
+    },
+    "processing_tags": {
+        "anyOf": [
+        {
+            "items": {
+            "type": "string"
+            },
+            "type": "array"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Tags describing the processing of the ingredient",
+        "title": "Processing Tags"
+    },
+    "origin": {
+        "anyOf": [
+        {
+            "items": {
+            "type": "string"
+            },
+            "type": "array"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "The origins where the ingredient originates from (countries, cities, regions, etc.)",
+        "title": "Origin"
+    },
+    "gs_region": {
+        "anyOf": [
+        {
+            "items": {
+            "type": "string"
+            },
+            "type": "array"
+        },
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "The broad region to be matched with region_of_assessment in the CO2 database.",
+        "title": "Gs Region"
+    },
+    "nutrition": {
+        "anyOf": [
+        {
+            "$ref": "#/$defs/IngredientNutrition"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Nutritional information for the ingredient"
+    },
+    "parent_ingredient_name": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Name of the parent ingredient if this is a subingredient",
+        "title": "Parent Ingredient Name"
+    },
+    "subingredients": {
+        "anyOf": [
+        {
+            "items": {
+            "$ref": "#/$defs/Ingredient"
+            },
+            "type": "array"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "List of subingredients if this is a composite ingredient",
+        "title": "Subingredients"
+    },
+    "sustainability_attributes": {
+        "anyOf": [
+        {
+            "items": {
+            "type": "string"
+            },
+            "type": "array"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "List of sustainability tags or sustainability attributes.",
+        "title": "Sustainability Attributes"
+    }
+    },
+    "required": [
+    "name"
+    ],
+    "title": "Ingredient",
+    "type": "object"
+},
+"IngredientNutrition": {
+    "description": "This is the initial template for a nutrition table following the GS core\ningredient nutrition table (taken from CIQUAL DB), with min and max values.",
+    "properties": {
+    "ingredient_id": {
+        "anyOf": [
+        {
+            "format": "uuid",
+            "type": "string"
+        },
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Unique identifier for the ingredient",
+        "title": "Ingredient Id"
+    },
+    "source_database_id": {
+        "description": "Identifier of the ingredient in the source database",
+        "title": "Source Database Id",
+        "type": "string"
+    },
+    "source_database": {
+        "description": "Name of the source database for this nutrition data",
+        "title": "Source Database",
+        "type": "string"
+    },
+    "energy_kcal_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average energy value in kilocalories",
+        "title": "Energy Kcal Value"
+    },
+    "energy_kcal_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum energy value in kilocalories",
+        "title": "Energy Kcal Min"
+    },
+    "energy_kcal_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum energy value in kilocalories",
+        "title": "Energy Kcal Max"
+    },
+    "proteins_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average protein content in grams",
+        "title": "Proteins G Value"
+    },
+    "proteins_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum protein content in grams",
+        "title": "Proteins G Min"
+    },
+    "proteins_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum protein content in grams",
+        "title": "Proteins G Max"
+    },
+    "fat_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average fat content in grams",
+        "title": "Fat G Value"
+    },
+    "fat_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum fat content in grams",
+        "title": "Fat G Min"
+    },
+    "fat_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum fat content in grams",
+        "title": "Fat G Max"
+    },
+    "saturated_fat_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average saturated fat content in grams",
+        "title": "Saturated Fat G Value"
+    },
+    "saturated_fat_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum saturated fat content in grams",
+        "title": "Saturated Fat G Min"
+    },
+    "saturated_fat_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum saturated fat content in grams",
+        "title": "Saturated Fat G Max"
+    },
+    "carbohydrates_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average carbohydrate content in grams",
+        "title": "Carbohydrates G Value"
+    },
+    "carbohydrates_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum carbohydrate content in grams",
+        "title": "Carbohydrates G Min"
+    },
+    "carbohydrates_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum carbohydrate content in grams",
+        "title": "Carbohydrates G Max"
+    },
+    "sugars_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average sugar content in grams",
+        "title": "Sugars G Value"
+    },
+    "sugars_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum sugar content in grams",
+        "title": "Sugars G Min"
+    },
+    "sugars_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum sugar content in grams",
+        "title": "Sugars G Max"
+    },
+    "fiber_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average fiber content in grams",
+        "title": "Fiber G Value"
+    },
+    "fiber_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum fiber content in grams",
+        "title": "Fiber G Min"
+    },
+    "fiber_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum fiber content in grams",
+        "title": "Fiber G Max"
+    },
+    "salt_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average salt content in grams",
+        "title": "Salt G Value"
+    },
+    "salt_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum salt content in grams",
+        "title": "Salt G Min"
+    },
+    "salt_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum salt content in grams",
+        "title": "Salt G Max"
+    },
+    "water_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average water content in grams",
+        "title": "Water G Value"
+    },
+    "water_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum water content in grams",
+        "title": "Water G Min"
+    },
+    "water_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum water content in grams",
+        "title": "Water G Max"
+    },
+    "other_g_value": {
+        "description": "Average content of other components in grams",
+        "title": "Other G Value",
+        "type": "number"
+    },
+    "other_g_min": {
+        "description": "Minimum content of other components in grams",
+        "title": "Other G Min",
+        "type": "number"
+    },
+    "other_g_max": {
+        "description": "Maximum content of other components in grams",
+        "title": "Other G Max",
+        "type": "number"
+    }
+    },
+    "required": [
+    "source_database_id",
+    "source_database",
+    "other_g_value",
+    "other_g_min",
+    "other_g_max"
+    ],
+    "title": "IngredientNutrition",
+    "type": "object"
+},
+"PackagingComponent": {
+    "description": "Model representing a packaging component with its properties.",
+    "properties": {
+    "name": {
+        "description": "Name of the packaging component",
+        "title": "Name",
+        "type": "string"
+    },
+    "amount": {
+        "anyOf": [
+        {
+            "$ref": "#/$defs/Amount"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Amount/weight of the packaging component"
+    },
+    "material": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Material of the packaging component",
+        "title": "Material"
+    },
+    "recyclable": {
+        "anyOf": [
+        {
+            "type": "boolean"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Whether the packaging component is recyclable",
+        "title": "Recyclable"
+    },
+    "recycled_content": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Percentage of recycled content in the packaging",
+        "title": "Recycled Content"
+    },
+    "compostable": {
+        "anyOf": [
+        {
+            "type": "boolean"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Whether the packaging component is compostable",
+        "title": "Compostable"
+    },
+    "deposit_packaging": {
+        "anyOf": [
+        {
+            "type": "boolean"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Whether the packaging component requires a deposit",
+        "title": "Deposit Packaging"
+    }
+    },
+    "required": [
+    "name"
+    ],
+    "title": "PackagingComponent",
+    "type": "object"
+},
+"SKUNutrition": {
+    "description": "This is the template for a nutrition table following the GS ingredient nutrition table. \nThe only source for this information is the client's provided data.",
+    "properties": {
+    "sku_id": {
+        "anyOf": [
+        {
+            "format": "uuid",
+            "type": "string"
+        },
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Unique identifier for the SKU",
+        "title": "Sku Id"
+    },
+    "energy_kcal_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average energy value in kilocalories",
+        "title": "Energy Kcal Value"
+    },
+    "energy_kcal_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum energy value in kilocalories",
+        "title": "Energy Kcal Min"
+    },
+    "energy_kcal_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum energy value in kilocalories",
+        "title": "Energy Kcal Max"
+    },
+    "proteins_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average protein content in grams",
+        "title": "Proteins G Value"
+    },
+    "proteins_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum protein content in grams",
+        "title": "Proteins G Min"
+    },
+    "proteins_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum protein content in grams",
+        "title": "Proteins G Max"
+    },
+    "fat_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average fat content in grams",
+        "title": "Fat G Value"
+    },
+    "fat_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum fat content in grams",
+        "title": "Fat G Min"
+    },
+    "fat_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum fat content in grams",
+        "title": "Fat G Max"
+    },
+    "saturated_fat_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average saturated fat content in grams",
+        "title": "Saturated Fat G Value"
+    },
+    "saturated_fat_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum saturated fat content in grams",
+        "title": "Saturated Fat G Min"
+    },
+    "saturated_fat_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum saturated fat content in grams",
+        "title": "Saturated Fat G Max"
+    },
+    "carbohydrates_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average carbohydrate content in grams",
+        "title": "Carbohydrates G Value"
+    },
+    "carbohydrates_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum carbohydrate content in grams",
+        "title": "Carbohydrates G Min"
+    },
+    "carbohydrates_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum carbohydrate content in grams",
+        "title": "Carbohydrates G Max"
+    },
+    "sugars_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average sugar content in grams",
+        "title": "Sugars G Value"
+    },
+    "sugars_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum sugar content in grams",
+        "title": "Sugars G Min"
+    },
+    "sugars_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum sugar content in grams",
+        "title": "Sugars G Max"
+    },
+    "fiber_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average fiber content in grams",
+        "title": "Fiber G Value"
+    },
+    "fiber_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum fiber content in grams",
+        "title": "Fiber G Min"
+    },
+    "fiber_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum fiber content in grams",
+        "title": "Fiber G Max"
+    },
+    "salt_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average salt content in grams",
+        "title": "Salt G Value"
+    },
+    "salt_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum salt content in grams",
+        "title": "Salt G Min"
+    },
+    "salt_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum salt content in grams",
+        "title": "Salt G Max"
+    },
+    "water_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average water content in grams",
+        "title": "Water G Value"
+    },
+    "water_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum water content in grams",
+        "title": "Water G Min"
+    },
+    "water_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum water content in grams",
+        "title": "Water G Max"
+    },
+    "other_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average content of other components in grams",
+        "title": "Other G Value"
+    },
+    "other_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum content of other components in grams",
+        "title": "Other G Min"
+    },
+    "other_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum content of other components in grams",
+        "title": "Other G Max"
+    }
+    },
+    "title": "SKUNutrition",
+    "type": "object"
+}
+},
+"description": "This is the initial template for a SKU defined in the GS input template.",
+"properties": {
+"sku_id": {
+    "anyOf": [
+    {
+        "format": "uuid",
+        "type": "string"
+    },
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The UUID assigned by GreenSwapp to the SKU. It is unique for each product.",
+    "title": "Sku Id"
+},
+"sku_client_id": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The SKU number or product ID assigned internally by the client. It is unique for each product.",
+    "title": "Sku Client Id"
+},
+"barcode": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "EAN or UPC number - UPCs have 12 digits and EANs have 13.",
+    "title": "Barcode"
+},
+"brand_name": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Name of the company that made the product (e.g. Doritos or Snickers).",
+    "title": "Brand Name"
+},
+"product_name": {
+    "description": "Name of the product as described on the packaging.",
+    "title": "Product Name",
+    "type": "string"
+},
+"product_description": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Product description provided by the brand.",
+    "title": "Product Description"
+},
+"is_food_product": {
+    "default": true,
+    "description": "Whether this SKU represents a food product",
+    "title": "Is Food Product",
+    "type": "boolean"
+},
+"gross_weight": {
+    "anyOf": [
+    {
+        "$ref": "#/$defs/Amount"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Product's weight including packaging."
+},
+"net_weight": {
+    "$ref": "#/$defs/Amount",
+    "description": "The weight of the food alone."
+},
+"serving_size": {
+    "anyOf": [
+    {
+        "$ref": "#/$defs/Amount"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The recommended intake per serving."
+},
+"ingredient_composition": {
+    "description": "The full list of ingredient names and weights in the product. Use a list of Ingredient models.",
+    "items": {
+    "$ref": "#/$defs/Ingredient"
+    },
+    "title": "Ingredient Composition",
+    "type": "array"
+},
+"sku_nutrition": {
+    "anyOf": [
+    {
+        "$ref": "#/$defs/SKUNutrition"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The nutrition information of the product expressed as a SKUNutrition model."
+},
+"nova": {
+    "anyOf": [
+    {
+        "type": "integer"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "NOVA classification (1-5) for level of food processing.",
+    "title": "Nova"
+},
+"nova_reasoning": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Reasoning for NOVA classification.",
+    "title": "Nova Reasoning"
+},
+"climate_rating_per_category": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Climate rating within product category (e.g., A-C).",
+    "title": "Climate Rating Per Category"
+},
+"climate_rating_total_all_products": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Climate rating across all products (e.g., A-E).",
+    "title": "Climate Rating Total All Products"
+},
+"amount_of_km_by_car_impact": {
+    "anyOf": [
+    {
+        "type": "number"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Equivalent kilometers driven by car for the SKU's total CO2 impact (km).",
+    "title": "Amount Of Km By Car Impact"
+},
+"nutriscore": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Nutri-Score grade (A-E).",
+    "title": "Nutriscore"
+},
+"nutriscore_reasoning": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Reasoning for Nutri-Score.",
+    "title": "Nutriscore Reasoning"
+},
+"processing_tags": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Tags describing the processing of the SKU",
+    "title": "Processing Tags"
+},
+"category_tags": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "List of category tags for the product (e.g., ['en:snacks', 'en:corn-snacks']).",
+    "title": "Category Tags"
+},
+"data_quality_tags": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "List of data quality tags indicating the quality of the product data (e.g., ['en:ingredients-complete', 'en:nutrition-complete']).",
+    "title": "Data Quality Tags"
+},
+"customer_product_category": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "This is the first level of the client product hierarchy.",
+    "title": "Customer Product Category"
+},
+"customer_product_subcategory": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "This is the second level of the client product hierarchy.",
+    "title": "Customer Product Subcategory"
+},
+"customer_product_type": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "This is the third level of the client product hierarchy.",
+    "title": "Customer Product Type"
+},
+"eco_certifications": {
+    "anyOf": [
+    {
+        "additionalProperties": true,
+        "type": "object"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Any eco-certifications or eco-labels that the product has.",
+    "title": "Eco Certifications"
+},
+"origin": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The origins where the product was made (countries, cities, regions, etc.). To be propagated to the ingredient level if it's missing.",
+    "title": "Origin"
+},
+"location_of_sale": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Countries or regions where the product is sold.",
+    "title": "Location Of Sale"
+},
+"supplier_name": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Name of the company that sells the product to the client.",
+    "title": "Supplier Name"
+},
+"supplier_location": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Countries or regions where the supplier is located.",
+    "title": "Supplier Location"
+},
+"supplier_description": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Description of the supplier - this is important because it might contain clues about sustainable initiatives they implement at their facilities.",
+    "title": "Supplier Description"
+},
+"packaging_composition": {
+    "description": "List of packaging components with their properties",
+    "items": {
+    "$ref": "#/$defs/PackagingComponent"
+    },
+    "title": "Packaging Composition",
+    "type": "array"
+},
+"store_losses": {
+    "anyOf": [
+    {
+        "type": "number"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Percent of food that is wasted on average at the store because of expiration, damages, etc.",
+    "title": "Store Losses"
+},
+"sustainability_attributes": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "List of sustainability tags or sustainability attributes.",
+    "title": "Sustainability Attributes"
+},
+"raw_input": {
+    "anyOf": [
+    {
+        "additionalProperties": true,
+        "type": "object"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "(Optional) Raw input or extra metadata.",
+    "title": "Raw Input"
+},
+"version": {
+    "anyOf": [
+    {
+        "type": "number"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Version number for the SKU record.",
+    "title": "Version"
+},
+"created_at": {
+    "anyOf": [
+    {
+        "format": "date-time",
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Timestamp when the SKU was created.",
+    "title": "Created At"
+},
+"updated_at": {
+    "anyOf": [
+    {
+        "format": "date-time",
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Timestamp when the SKU was last updated.",
+    "title": "Updated At"
+}
+},
+"required": [
+"product_name",
+"net_weight",
+"ingredient_composition",
+"packaging_composition"
+],
+"title": "SKU",
+"type": "object"
+}
+
+**Raw JSON Data:**
+<<INSERT_RAW_JSON_DATA_HERE>>
+
+Return ONLY the transformed JSON object. Do not include the '$defs' or 'definitions' keys from the schema in your output.
