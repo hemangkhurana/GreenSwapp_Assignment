@@ -4,12 +4,14 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List
+import asyncio
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.gemini_client import GeminiClient
+from app.consistency_checker import calculate_consistency
 
 Path("logs").mkdir(exist_ok=True)
 logging.basicConfig(
@@ -67,11 +69,6 @@ def inject_data(prompt_template: str, data: Dict[str, Any]) -> str:
     return prompt_template.replace("<<INSERT_RAW_JSON_DATA_HERE>>", json_str)
 
 
-def calculate_consistency(outputs: List[str]) -> float:
-    if len(outputs) <= 1:
-        return 1.0
-    unique = len(set(outputs))
-    return round(1.0 - ((unique - 1) / len(outputs)), 3)
 
 
 @app.get("/")
@@ -94,32 +91,25 @@ async def run_default_prompt(request: RunRequest):
         
         runs = []
         outputs = []
+
+        tasks = [
+            run_one(i, gemini_client, full_prompt)
+            for i in range(request.num_runs)
+        ]
         
-        for i in range(request.num_runs):
-            start = time.time()
-            output = await gemini_client.generate(full_prompt)
-            exec_time = int((time.time() - start) * 1000)
-            
-            runs.append(RunResult(
-                run_id=i + 1,
-                output=output,
-                timestamp=datetime.now().isoformat(),
-                execution_time_ms=exec_time
-            ))
-            outputs.append(output)
+        runs = await asyncio.gather(*tasks)
+        outputs = [r.output for r in runs]
         
-        unique_count = len(set(outputs))
-        consistency_score = calculate_consistency(outputs)
+        consistency = await calculate_consistency(outputs)
         avg_time = int(sum(r.execution_time_ms for r in runs) / len(runs))
         
-        logger.info(f"Completed: unique={unique_count}/{request.num_runs}, consistency={consistency_score}")
+        logger.info(f"Completed: consistency={consistency['score']}")
         
         return RunResponse(
             runs=runs,
             metadata={
                 "total_runs": request.num_runs,
-                "unique_outputs": unique_count,
-                "consistency_score": consistency_score,
+                "consistency": consistency,
                 "avg_execution_time_ms": avg_time
             }
         )
@@ -127,3 +117,16 @@ async def run_default_prompt(request: RunRequest):
     except Exception as e:
         logger.error(f"Request failed: {e}", exc_info=True)
         raise HTTPException(500, f"Failed: {str(e)}")
+
+
+async def run_one(i, gemini_client, full_prompt):
+    start = time.time()
+    output = await gemini_client.generate(full_prompt)
+    exec_time = int((time.time() - start) * 1000)
+
+    return RunResult(
+        run_id=i + 1,
+        output=output,
+        timestamp=datetime.now().isoformat(),
+        execution_time_ms=exec_time
+    )

@@ -23,7 +23,7 @@ class GeminiClient:
             model=self.model,
             google_api_key=self.api_key,
             temperature=0.0,
-            timeout=60,
+            timeout=180,
             verbose=True
         )
     

@@ -32,7 +32,7 @@ Your task is to transform a raw JSON object representing a product into a clean,
     - raw json key `customer_product_type` -> `customer_product_type`
     - raw json key `sku_client_id` -> `sku_client_id`
     - raw json key `customer_sku_version` -> `version`
-    - raw json key `product_description` -> `product_description
+    - raw json key `product_description` -> `product_description`
     - raw json key `supplier_description` -> `supplier_description`
 2.  **Is food product:** 
     - If the product has nutrition data, set `is_food_product` to `True`. 
