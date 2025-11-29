@@ -1,0 +1,1704 @@
+{
+"$defs": {
+"Amount": {
+    "description": "A model representing a measurement with a value and unit.\n\nThis model is used to represent various types of measurements such as weights\nand volumes, with support for different units of measurement. Values can be\nconverted to grams and the model will update its value and unit accordingly.\n\nAttributes:\n    value: The numerical value of the measurement\n    unit: The unit of measurement (from AmountUnit enum)",
+    "properties": {
+    "value": {
+        "description": "The numerical value of the measurement",
+        "title": "Value",
+        "type": "number"
+    },
+    "unit": {
+        "$ref": "#/$defs/AmountUnit",
+        "default": "g",
+        "description": "The unit of measurement"
+    }
+    },
+    "required": [
+    "value"
+    ],
+    "title": "Amount",
+    "type": "object"
+},
+"AmountUnit": {
+    "description": "Enum representing valid units of measurement for amounts.\n\nThis enum defines the supported units for measurements in the system:\n- grams (g): Base unit for weight\n- kilograms (kg): 1000 grams\n- milliliters (ml): Volume unit equivalent to grams for water-based substances\n- liters (l): 1000 milliliters\n- percentage (%): Relative amount based on total weight",
+    "enum": [
+    "g",
+    "kg",
+    "ml",
+    "l",
+    "%"
+    ],
+    "title": "AmountUnit",
+    "type": "string"
+},
+"Ingredient": {
+    "description": "Ingredients are the building blocks of a SKU.\nSome can be single ingredients, some can be composed of multiple ingredients.",
+    "properties": {
+    "ingredient_id": {
+        "anyOf": [
+        {
+            "format": "uuid",
+            "type": "string"
+        },
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Unique identifier for the ingredient",
+        "title": "Ingredient Id"
+    },
+    "standardized_name": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Standardized name of the ingredient",
+        "title": "Standardized Name"
+    },
+    "name": {
+        "description": "Original name of the ingredient translated to English",
+        "title": "Name",
+        "type": "string"
+    },
+    "source_name": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Name of the ingredient from the source",
+        "title": "Source Name"
+    },
+    "source": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Source of the ingredient information",
+        "title": "Source"
+    },
+    "similarity_score": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Similarity score between this ingredient and its source",
+        "title": "Similarity Score"
+    },
+    "needs_manual_check": {
+        "anyOf": [
+        {
+            "additionalProperties": {
+            "type": "boolean"
+            },
+            "type": "object"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "description": "Manual review causes. Dict with fixed keys and boolean values, all default False.",
+        "title": "Needs Manual Check"
+    },
+    "gs_category": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Category of the ingredient to be matched with category in the CO2 database.",
+        "title": "Gs Category"
+    },
+    "gs_subcategory": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Subcategory of the ingredient to be matched with subcategory in the CO2 database.",
+        "title": "Gs Subcategory"
+    },
+    "weight": {
+        "anyOf": [
+        {
+            "$ref": "#/$defs/Amount"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Weight of the ingredient in grams, kilograms, milliliters, or liters"
+    },
+    "percentage": {
+        "anyOf": [
+        {
+            "$ref": "#/$defs/Amount"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Percentage of the ingredient in the product"
+    },
+    "processing_tags": {
+        "anyOf": [
+        {
+            "items": {
+            "type": "string"
+            },
+            "type": "array"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Tags describing the processing of the ingredient",
+        "title": "Processing Tags"
+    },
+    "origin": {
+        "anyOf": [
+        {
+            "items": {
+            "type": "string"
+            },
+            "type": "array"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "The origins where the ingredient originates from (countries, cities, regions, etc.)",
+        "title": "Origin"
+    },
+    "gs_region": {
+        "anyOf": [
+        {
+            "items": {
+            "type": "string"
+            },
+            "type": "array"
+        },
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "The broad region to be matched with region_of_assessment in the CO2 database.",
+        "title": "Gs Region"
+    },
+    "nutrition": {
+        "anyOf": [
+        {
+            "$ref": "#/$defs/IngredientNutrition"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Nutritional information for the ingredient"
+    },
+    "parent_ingredient_name": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Name of the parent ingredient if this is a subingredient",
+        "title": "Parent Ingredient Name"
+    },
+    "subingredients": {
+        "anyOf": [
+        {
+            "items": {
+            "$ref": "#/$defs/Ingredient"
+            },
+            "type": "array"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "List of subingredients if this is a composite ingredient",
+        "title": "Subingredients"
+    },
+    "sustainability_attributes": {
+        "anyOf": [
+        {
+            "items": {
+            "type": "string"
+            },
+            "type": "array"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "List of sustainability tags or sustainability attributes.",
+        "title": "Sustainability Attributes"
+    }
+    },
+    "required": [
+    "name"
+    ],
+    "title": "Ingredient",
+    "type": "object"
+},
+"IngredientNutrition": {
+    "description": "This is the initial template for a nutrition table following the GS core\ningredient nutrition table (taken from CIQUAL DB), with min and max values.",
+    "properties": {
+    "ingredient_id": {
+        "anyOf": [
+        {
+            "format": "uuid",
+            "type": "string"
+        },
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Unique identifier for the ingredient",
+        "title": "Ingredient Id"
+    },
+    "source_database_id": {
+        "description": "Identifier of the ingredient in the source database",
+        "title": "Source Database Id",
+        "type": "string"
+    },
+    "source_database": {
+        "description": "Name of the source database for this nutrition data",
+        "title": "Source Database",
+        "type": "string"
+    },
+    "energy_kcal_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average energy value in kilocalories",
+        "title": "Energy Kcal Value"
+    },
+    "energy_kcal_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum energy value in kilocalories",
+        "title": "Energy Kcal Min"
+    },
+    "energy_kcal_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum energy value in kilocalories",
+        "title": "Energy Kcal Max"
+    },
+    "proteins_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average protein content in grams",
+        "title": "Proteins G Value"
+    },
+    "proteins_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum protein content in grams",
+        "title": "Proteins G Min"
+    },
+    "proteins_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum protein content in grams",
+        "title": "Proteins G Max"
+    },
+    "fat_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average fat content in grams",
+        "title": "Fat G Value"
+    },
+    "fat_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum fat content in grams",
+        "title": "Fat G Min"
+    },
+    "fat_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum fat content in grams",
+        "title": "Fat G Max"
+    },
+    "saturated_fat_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average saturated fat content in grams",
+        "title": "Saturated Fat G Value"
+    },
+    "saturated_fat_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum saturated fat content in grams",
+        "title": "Saturated Fat G Min"
+    },
+    "saturated_fat_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum saturated fat content in grams",
+        "title": "Saturated Fat G Max"
+    },
+    "carbohydrates_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average carbohydrate content in grams",
+        "title": "Carbohydrates G Value"
+    },
+    "carbohydrates_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum carbohydrate content in grams",
+        "title": "Carbohydrates G Min"
+    },
+    "carbohydrates_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum carbohydrate content in grams",
+        "title": "Carbohydrates G Max"
+    },
+    "sugars_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average sugar content in grams",
+        "title": "Sugars G Value"
+    },
+    "sugars_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum sugar content in grams",
+        "title": "Sugars G Min"
+    },
+    "sugars_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum sugar content in grams",
+        "title": "Sugars G Max"
+    },
+    "fiber_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average fiber content in grams",
+        "title": "Fiber G Value"
+    },
+    "fiber_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum fiber content in grams",
+        "title": "Fiber G Min"
+    },
+    "fiber_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum fiber content in grams",
+        "title": "Fiber G Max"
+    },
+    "salt_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average salt content in grams",
+        "title": "Salt G Value"
+    },
+    "salt_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum salt content in grams",
+        "title": "Salt G Min"
+    },
+    "salt_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum salt content in grams",
+        "title": "Salt G Max"
+    },
+    "water_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average water content in grams",
+        "title": "Water G Value"
+    },
+    "water_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum water content in grams",
+        "title": "Water G Min"
+    },
+    "water_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum water content in grams",
+        "title": "Water G Max"
+    },
+    "other_g_value": {
+        "description": "Average content of other components in grams",
+        "title": "Other G Value",
+        "type": "number"
+    },
+    "other_g_min": {
+        "description": "Minimum content of other components in grams",
+        "title": "Other G Min",
+        "type": "number"
+    },
+    "other_g_max": {
+        "description": "Maximum content of other components in grams",
+        "title": "Other G Max",
+        "type": "number"
+    }
+    },
+    "required": [
+    "source_database_id",
+    "source_database",
+    "other_g_value",
+    "other_g_min",
+    "other_g_max"
+    ],
+    "title": "IngredientNutrition",
+    "type": "object"
+},
+"PackagingComponent": {
+    "description": "Model representing a packaging component with its properties.",
+    "properties": {
+    "name": {
+        "description": "Name of the packaging component",
+        "title": "Name",
+        "type": "string"
+    },
+    "amount": {
+        "anyOf": [
+        {
+            "$ref": "#/$defs/Amount"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Amount/weight of the packaging component"
+    },
+    "material": {
+        "anyOf": [
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Material of the packaging component",
+        "title": "Material"
+    },
+    "recyclable": {
+        "anyOf": [
+        {
+            "type": "boolean"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Whether the packaging component is recyclable",
+        "title": "Recyclable"
+    },
+    "recycled_content": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Percentage of recycled content in the packaging",
+        "title": "Recycled Content"
+    },
+    "compostable": {
+        "anyOf": [
+        {
+            "type": "boolean"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Whether the packaging component is compostable",
+        "title": "Compostable"
+    },
+    "deposit_packaging": {
+        "anyOf": [
+        {
+            "type": "boolean"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Whether the packaging component requires a deposit",
+        "title": "Deposit Packaging"
+    }
+    },
+    "required": [
+    "name"
+    ],
+    "title": "PackagingComponent",
+    "type": "object"
+},
+"SKUNutrition": {
+    "description": "This is the template for a nutrition table following the GS ingredient nutrition table. \nThe only source for this information is the client's provided data.",
+    "properties": {
+    "sku_id": {
+        "anyOf": [
+        {
+            "format": "uuid",
+            "type": "string"
+        },
+        {
+            "type": "string"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Unique identifier for the SKU",
+        "title": "Sku Id"
+    },
+    "energy_kcal_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average energy value in kilocalories",
+        "title": "Energy Kcal Value"
+    },
+    "energy_kcal_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum energy value in kilocalories",
+        "title": "Energy Kcal Min"
+    },
+    "energy_kcal_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum energy value in kilocalories",
+        "title": "Energy Kcal Max"
+    },
+    "proteins_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average protein content in grams",
+        "title": "Proteins G Value"
+    },
+    "proteins_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum protein content in grams",
+        "title": "Proteins G Min"
+    },
+    "proteins_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum protein content in grams",
+        "title": "Proteins G Max"
+    },
+    "fat_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average fat content in grams",
+        "title": "Fat G Value"
+    },
+    "fat_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum fat content in grams",
+        "title": "Fat G Min"
+    },
+    "fat_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum fat content in grams",
+        "title": "Fat G Max"
+    },
+    "saturated_fat_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average saturated fat content in grams",
+        "title": "Saturated Fat G Value"
+    },
+    "saturated_fat_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum saturated fat content in grams",
+        "title": "Saturated Fat G Min"
+    },
+    "saturated_fat_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum saturated fat content in grams",
+        "title": "Saturated Fat G Max"
+    },
+    "carbohydrates_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average carbohydrate content in grams",
+        "title": "Carbohydrates G Value"
+    },
+    "carbohydrates_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum carbohydrate content in grams",
+        "title": "Carbohydrates G Min"
+    },
+    "carbohydrates_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum carbohydrate content in grams",
+        "title": "Carbohydrates G Max"
+    },
+    "sugars_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average sugar content in grams",
+        "title": "Sugars G Value"
+    },
+    "sugars_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum sugar content in grams",
+        "title": "Sugars G Min"
+    },
+    "sugars_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum sugar content in grams",
+        "title": "Sugars G Max"
+    },
+    "fiber_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average fiber content in grams",
+        "title": "Fiber G Value"
+    },
+    "fiber_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum fiber content in grams",
+        "title": "Fiber G Min"
+    },
+    "fiber_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum fiber content in grams",
+        "title": "Fiber G Max"
+    },
+    "salt_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average salt content in grams",
+        "title": "Salt G Value"
+    },
+    "salt_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum salt content in grams",
+        "title": "Salt G Min"
+    },
+    "salt_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum salt content in grams",
+        "title": "Salt G Max"
+    },
+    "water_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average water content in grams",
+        "title": "Water G Value"
+    },
+    "water_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum water content in grams",
+        "title": "Water G Min"
+    },
+    "water_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum water content in grams",
+        "title": "Water G Max"
+    },
+    "other_g_value": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Average content of other components in grams",
+        "title": "Other G Value"
+    },
+    "other_g_min": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Minimum content of other components in grams",
+        "title": "Other G Min"
+    },
+    "other_g_max": {
+        "anyOf": [
+        {
+            "type": "number"
+        },
+        {
+            "type": "null"
+        }
+        ],
+        "default": null,
+        "description": "Maximum content of other components in grams",
+        "title": "Other G Max"
+    }
+    },
+    "title": "SKUNutrition",
+    "type": "object"
+}
+},
+"description": "This is the initial template for a SKU defined in the GS input template.",
+"properties": {
+"sku_id": {
+    "anyOf": [
+    {
+        "format": "uuid",
+        "type": "string"
+    },
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The UUID assigned by GreenSwapp to the SKU. It is unique for each product.",
+    "title": "Sku Id"
+},
+"sku_client_id": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The SKU number or product ID assigned internally by the client. It is unique for each product.",
+    "title": "Sku Client Id"
+},
+"barcode": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "EAN or UPC number - UPCs have 12 digits and EANs have 13.",
+    "title": "Barcode"
+},
+"brand_name": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Name of the company that made the product (e.g. Doritos or Snickers).",
+    "title": "Brand Name"
+},
+"product_name": {
+    "description": "Name of the product as described on the packaging.",
+    "title": "Product Name",
+    "type": "string"
+},
+"product_description": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Product description provided by the brand.",
+    "title": "Product Description"
+},
+"is_food_product": {
+    "default": true,
+    "description": "Whether this SKU represents a food product",
+    "title": "Is Food Product",
+    "type": "boolean"
+},
+"gross_weight": {
+    "anyOf": [
+    {
+        "$ref": "#/$defs/Amount"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Product's weight including packaging."
+},
+"net_weight": {
+    "$ref": "#/$defs/Amount",
+    "description": "The weight of the food alone."
+},
+"serving_size": {
+    "anyOf": [
+    {
+        "$ref": "#/$defs/Amount"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The recommended intake per serving."
+},
+"ingredient_composition": {
+    "description": "The full list of ingredient names and weights in the product. Use a list of Ingredient models.",
+    "items": {
+    "$ref": "#/$defs/Ingredient"
+    },
+    "title": "Ingredient Composition",
+    "type": "array"
+},
+"sku_nutrition": {
+    "anyOf": [
+    {
+        "$ref": "#/$defs/SKUNutrition"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The nutrition information of the product expressed as a SKUNutrition model."
+},
+"nova": {
+    "anyOf": [
+    {
+        "type": "integer"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "NOVA classification (1-5) for level of food processing.",
+    "title": "Nova"
+},
+"nova_reasoning": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Reasoning for NOVA classification.",
+    "title": "Nova Reasoning"
+},
+"climate_rating_per_category": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Climate rating within product category (e.g., A-C).",
+    "title": "Climate Rating Per Category"
+},
+"climate_rating_total_all_products": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Climate rating across all products (e.g., A-E).",
+    "title": "Climate Rating Total All Products"
+},
+"amount_of_km_by_car_impact": {
+    "anyOf": [
+    {
+        "type": "number"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Equivalent kilometers driven by car for the SKU's total CO2 impact (km).",
+    "title": "Amount Of Km By Car Impact"
+},
+"nutriscore": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Nutri-Score grade (A-E).",
+    "title": "Nutriscore"
+},
+"nutriscore_reasoning": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Reasoning for Nutri-Score.",
+    "title": "Nutriscore Reasoning"
+},
+"processing_tags": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Tags describing the processing of the SKU",
+    "title": "Processing Tags"
+},
+"category_tags": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "List of category tags for the product (e.g., ['en:snacks', 'en:corn-snacks']).",
+    "title": "Category Tags"
+},
+"data_quality_tags": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "List of data quality tags indicating the quality of the product data (e.g., ['en:ingredients-complete', 'en:nutrition-complete']).",
+    "title": "Data Quality Tags"
+},
+"customer_product_category": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "This is the first level of the client product hierarchy.",
+    "title": "Customer Product Category"
+},
+"customer_product_subcategory": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "This is the second level of the client product hierarchy.",
+    "title": "Customer Product Subcategory"
+},
+"customer_product_type": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "This is the third level of the client product hierarchy.",
+    "title": "Customer Product Type"
+},
+"eco_certifications": {
+    "anyOf": [
+    {
+        "additionalProperties": true,
+        "type": "object"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Any eco-certifications or eco-labels that the product has.",
+    "title": "Eco Certifications"
+},
+"origin": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "The origins where the product was made (countries, cities, regions, etc.). To be propagated to the ingredient level if it's missing.",
+    "title": "Origin"
+},
+"location_of_sale": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Countries or regions where the product is sold.",
+    "title": "Location Of Sale"
+},
+"supplier_name": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Name of the company that sells the product to the client.",
+    "title": "Supplier Name"
+},
+"supplier_location": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Countries or regions where the supplier is located.",
+    "title": "Supplier Location"
+},
+"supplier_description": {
+    "anyOf": [
+    {
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Description of the supplier - this is important because it might contain clues about sustainable initiatives they implement at their facilities.",
+    "title": "Supplier Description"
+},
+"packaging_composition": {
+    "description": "List of packaging components with their properties",
+    "items": {
+    "$ref": "#/$defs/PackagingComponent"
+    },
+    "title": "Packaging Composition",
+    "type": "array"
+},
+"store_losses": {
+    "anyOf": [
+    {
+        "type": "number"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Percent of food that is wasted on average at the store because of expiration, damages, etc.",
+    "title": "Store Losses"
+},
+"sustainability_attributes": {
+    "anyOf": [
+    {
+        "items": {
+        "type": "string"
+        },
+        "type": "array"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "List of sustainability tags or sustainability attributes.",
+    "title": "Sustainability Attributes"
+},
+"raw_input": {
+    "anyOf": [
+    {
+        "additionalProperties": true,
+        "type": "object"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "(Optional) Raw input or extra metadata.",
+    "title": "Raw Input"
+},
+"version": {
+    "anyOf": [
+    {
+        "type": "number"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Version number for the SKU record.",
+    "title": "Version"
+},
+"created_at": {
+    "anyOf": [
+    {
+        "format": "date-time",
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Timestamp when the SKU was created.",
+    "title": "Created At"
+},
+"updated_at": {
+    "anyOf": [
+    {
+        "format": "date-time",
+        "type": "string"
+    },
+    {
+        "type": "null"
+    }
+    ],
+    "default": null,
+    "description": "Timestamp when the SKU was last updated.",
+    "title": "Updated At"
+}
+},
+"required": [
+"product_name",
+"net_weight",
+"ingredient_composition",
+"packaging_composition"
+],
+"title": "SKU",
+"type": "object"
+}
+

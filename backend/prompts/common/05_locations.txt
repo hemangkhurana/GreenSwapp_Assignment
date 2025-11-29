@@ -1,0 +1,22 @@
+**Location Fields Instructions:**
+
+The `origin` field should be a list of strings containing countries, cities, regions, or other origin information. It must be mapped from any of the following sources, in order of priority:        
+    - The raw json field `supplier_location`. Only if this field is empty look at the next options
+    - The raw json field `product_name` (if explicitly contains the origin, such as "Indian rice")
+    - The raw json field `product_description` (if explicitly contains the origin, such as "made in Germany")
+    For example:
+    ```json
+    {
+        "supplier_location": ["Germany"]
+    }
+    ```
+
+The `location_of_sale` and `supplier_location` fields should be mapped 1 on 1 from the raw json fields `location_of_sale` and `supplier_location`. The fields should be lists of strings containing the country or region names. Whenever `location_of_sale` is null/none/empty default to the value "Netherlands". For example:
+    ```json
+    {
+        "location_of_sale": ["Netherlands", "Belgium"],
+        "supplier_location": ["Germany"]
+    }
+    ```
+    If there's only one location, use a single-item list. If the location cannot be determined for lack of information, set the value to ["global; unknown"].
+

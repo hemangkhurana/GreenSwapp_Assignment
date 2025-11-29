@@ -1,0 +1,51 @@
+**Non-food Product Instructions:**
+
+Set `is_food_product` to `false` in the output.
+
+**Non-food INCI parsing rules:**
+
+When processing non-food products (cosmetics/household):
+
+**Parse Ingredients:** The `ingredient_composition` in the raw data is often a single string. You must parse this string following the instructions below:
+- Treat `ingredient_composition` as an INCI-style list. Preserve INCI canonical names and any English synonyms as provided (e.g., "Aqua (Water)").
+- Do not infer allergens, `gs_category`, or `gs_subcategory` for ingredients; leave these fields unset/None.
+- Do not classify NOVA; set `nova` and `nova_reasoning` to `None` or omit from the output.
+- Do not generate `sku_nutrition`; set it to `None`.
+- Still map `net_weight`, `gross_weight`, `packaging_composition`, `location_of_sale`, `supplier_location`, `sustainability_attributes`, and other common fields as usual.
+
+**INCI parsing rules:**
+- Split on commas at the top level, preserving order.
+- Keep parenthetical synonyms inside the ingredient `name` string; do not create subingredients unless parentheses indicate a true compositional hierarchy.
+- Do not translate INCI chemical/Latin names; only translate free-text product fields (brand/product/description/categories).
+
+**Example (non-food SKU with INCI)**
+- Input (raw JSON excerpt):
+    ```json
+    {
+    "product_name": "Zonnebrandcrème SPF 30",
+    "brand_name": "Speick Sun",
+    "customer_product_category": "Huidverzorgingsproducten",
+    "ingredient_composition": "INCI: Aqua (Water), Zinc Oxide, Caprylic/Capric Triglyceride, Coco-Caprylate, Glycerin",
+    "net_weight": {"value": 60, "unit": "ml"},
+    "location_of_sale": ["Netherlands"]
+    }
+    ```
+- Expected (key fields in output):
+    ```json
+    {
+    "is_food_product": false,
+    "ingredient_composition": [
+        {"name": "Aqua (Water)"},
+        {"name": "Zinc Oxide"},
+        {"name": "Caprylic/Capric Triglyceride"},
+        {"name": "Coco-Caprylate"},
+        {"name": "Glycerin"}
+    ],
+    "sku_nutrition": null,
+    "nova": null,
+    "nova_reasoning": null,
+    "net_weight": {"value": 60, "unit": "ml"},
+    "location_of_sale": ["Netherlands"]
+    }
+    ```
+

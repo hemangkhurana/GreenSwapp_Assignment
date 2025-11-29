@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List
 import asyncio
+import sys
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +13,13 @@ from pydantic import BaseModel, Field
 
 from app.gemini_client import GeminiClient
 from app.consistency_checker import calculate_consistency
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from prompts.langchain_prompts import (
+    get_classification_messages,
+    get_food_transformation_messages,
+    get_non_food_transformation_messages
+)
 
 Path("logs").mkdir(exist_ok=True)
 logging.basicConfig(
@@ -69,6 +77,41 @@ def inject_data(prompt_template: str, data: Dict[str, Any]) -> str:
     return prompt_template.replace("<<INSERT_RAW_JSON_DATA_HERE>>", json_str)
 
 
+async def classify_product_type(data: Dict[str, Any]) -> bool:
+    try:
+        messages = get_classification_messages(data)
+        response = await gemini_client.generate_with_messages(messages)
+        
+        cleaned = response.strip().lower()
+        return cleaned == "true"
+    except Exception as e:
+        logger.warning(f"Classification failed, defaulting to food: {e}")
+        return True
+
+
+async def transform_with_modular_prompts(data: Dict[str, Any]) -> str:
+    is_food = await classify_product_type(data)
+    logger.info(f"Product classified as: {'FOOD' if is_food else 'NON-FOOD'}")
+    
+    if is_food:
+        messages = get_food_transformation_messages(data)
+    else:
+        messages = get_non_food_transformation_messages(data)
+    
+    response = await gemini_client.generate_with_messages(messages)
+    
+    cleaned = response.strip()
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    if cleaned.startswith("```"):
+        cleaned = cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    cleaned = cleaned.strip()
+    
+    return cleaned
+
+
 
 
 @app.get("/")
@@ -86,14 +129,12 @@ async def run_default_prompt(request: RunRequest):
     try:
         logger.info(f"Starting run: num_runs={request.num_runs}")
         
-        prompt_template = load_prompt()
-        full_prompt = inject_data(prompt_template, request.data)
-        
         runs = []
         outputs = []
 
         tasks = [
-            run_one(i, gemini_client, full_prompt)
+            # run_one_original(i, request.data)
+            run_one_modular(i, request.data)
             for i in range(request.num_runs)
         ]
         
@@ -119,9 +160,28 @@ async def run_default_prompt(request: RunRequest):
         raise HTTPException(500, f"Failed: {str(e)}")
 
 
-async def run_one(i, gemini_client, full_prompt):
+async def run_one_original(i, data):
     start = time.time()
+    
+    prompt_template = load_prompt()
+    full_prompt = inject_data(prompt_template, data)
     output = await gemini_client.generate(full_prompt)
+    
+    exec_time = int((time.time() - start) * 1000)
+
+    return RunResult(
+        run_id=i + 1,
+        output=output,
+        timestamp=datetime.now().isoformat(),
+        execution_time_ms=exec_time
+    )
+
+
+async def run_one_modular(i, data):
+    start = time.time()
+    
+    output = await transform_with_modular_prompts(data)
+    
     exec_time = int((time.time() - start) * 1000)
 
     return RunResult(

@@ -1,0 +1,9 @@
+**Weights and Measurements Instructions:**
+
+**Handle Amounts:** All weight and volume measurements should be converted to Amount objects with:
+- value: number (required)
+- unit: string (required, must be one of: g, kg, ml, l, %)
+- total_weight_g: number (required only when unit is %)
+
+**Handle net and gross weight:** The `net_weight` and `gross_weight` fields if present should be mapped to the `net_weight` and `gross_weight` fields in the SKU model. If either `net_weight` or `gross_weight` cannot be inferred, set them to None. Do not set `gross_weight` from `net_weight` if `gross_weight` is not present, or vice versa. If both are present, make sure the `net_weight` is the weight of the food alone, and the `gross_weight` is the weight of the food plus the packaging. Gross weight should always be higher than net weight.
+

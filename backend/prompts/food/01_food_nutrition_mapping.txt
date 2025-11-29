@@ -1,0 +1,16 @@
+**Food Product Instructions:**
+
+Set `is_food_product` to `true` in the output.
+
+**Handle Nutrition Information (food products only):**
+
+The `nutrition_information` should be mapped to `sku_nutrition` with all fields properly structured:
+- Convert all nutrition values to the appropriate fields in the SKUNutrition model
+- Include both value and min/max fields when available
+- Ensure all values are numbers (not strings)
+- Map fields like this:
+    - energy_kcal -> energy_kcal_value
+    - proteins_g -> proteins_g_value
+    - fat_g -> fat_g_value
+    - etc.
+

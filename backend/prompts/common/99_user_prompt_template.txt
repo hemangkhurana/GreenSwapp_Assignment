@@ -1,0 +1,4 @@
+**Raw JSON Data:**
+<<INSERT_RAW_JSON_DATA_HERE>>
+
+Return ONLY the transformed JSON object. Do not include the '$defs' or 'definitions' keys from the schema in your output.

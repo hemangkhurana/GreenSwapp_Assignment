@@ -1,0 +1,137 @@
+PROMPT MODULARIZATION SUMMARY
+============================
+
+STRUCTURE:
+----------
+prompts/
+├── classification/
+│   └── product_type_classifier.txt          # Classify food vs non-food
+├── common/                                    # Shared by all products  
+│   ├── 01_translation.txt                    # English translation rules
+│   ├── 02_basic_field_mapping.txt            # Key-value mapping
+│   ├── 03_weights_and_measurements.txt       # Amount conversions
+│   ├── 04_packaging.txt                      # Packaging composition
+│   ├── 05_locations.txt                      # Origin, location_of_sale
+│   ├── 06_null_handling.txt                  # Missing value handling
+│   ├── 07_sustainability_and_certifications.txt
+│   └── schema.json                           # Target JSON schema
+├── food/                                      # Food products only
+│   ├── 01_food_nutrition_mapping.txt         # SKU nutrition
+│   ├── 02_nova_classification.txt            # NOVA 1-4 classification
+│   ├── 03_ingredient_mapping.txt             # gs_subcategory, origin
+│   └── 04_ingredient_parsing_udea.txt        # UDEA parsing rules
+├── non_food/                                  # Non-food products only
+│   ├── 01_inci_parsing_rules.txt             # INCI ingredient parsing
+│   └── 02_non_food_weight_parsing.txt        # EC 648/2004 percentages
+├── prompt_loader.py                           # Python helper functions
+├── langchain_prompts.py                       # LangChain integration
+├── gemini_integration_example.py              # Example with Gemini client
+└── SUMMARY.txt                                # This file
+
+USAGE:
+------
+1. Classification (Step 1):
+   from prompts.langchain_prompts import get_classification_messages
+   messages = get_classification_messages(raw_data)
+   response = llm.invoke(messages)
+   # Returns: {"is_food_product": true/false}
+
+2. Transformation (Step 2):
+   from prompts.langchain_prompts import get_food_transformation_messages
+   messages = get_food_transformation_messages(raw_data)  # or get_non_food_transformation_messages
+   response = llm.invoke(messages)
+   # Returns: Fully transformed JSON
+
+PYTHON API:
+-----------
+langchain_prompts.py provides:
+- get_classification_messages(raw_json_data) -> List[SystemMessage, HumanMessage]
+- get_food_transformation_messages(raw_json_data) -> List[SystemMessage, HumanMessage]
+- get_non_food_transformation_messages(raw_json_data) -> List[SystemMessage, HumanMessage]
+- get_transformation_messages(raw_json_data, product_type) -> List[SystemMessage, HumanMessage]
+
+prompt_loader.py provides:
+- load_prompt_file(filepath) -> str
+- load_schema() -> dict
+- get_common_prompts() -> str
+- get_food_prompts() -> str
+- get_non_food_prompts() -> str
+
+WORKFLOW:
+---------
+Raw JSON Data
+     ↓
+[1] Classification (food/non-food)
+     ↓
+  ┌──────┴──────┐
+  ↓             ↓
+FOOD        NON-FOOD
+Common +    Common +
+Food        Non-food
+Prompts     Prompts
+  ↓             ↓
+  └──────┬──────┘
+         ↓
+Transformed JSON
+
+KEY DIFFERENCES:
+----------------
+Food Products:
+✓ Nutrition mapping (sku_nutrition)
+✓ NOVA classification (1-4)
+✓ Complex ingredient parsing (UDEA)
+✓ gs_subcategory (200+ categories)
+✓ Ingredient origin & gs_region
+
+Non-Food Products:
+✓ INCI ingredient parsing
+✓ EC 648/2004 weight parsing
+✗ No nutrition (sku_nutrition = null)
+✗ No NOVA (nova = null)
+
+PROMPT SIZES:
+-------------
+Classification:    ~1,250 chars
+Common:           ~3,000 chars
+Food-specific:    ~22,000 chars
+Non-food-specific: ~2,100 chars
+Schema:           ~67,000 chars
+
+Total Food:       ~92,000 chars (~23,000 tokens)
+Total Non-food:   ~72,000 chars (~18,000 tokens)
+
+ORIGINAL VS MODULAR:
+--------------------
+Original: backend/default_prompt.txt (2,064 lines, monolithic)
+Modular:  17 files (407 lines of instructions + 1703 lines schema JSON)
+          Organized by concern and product type
+
+BENEFITS:
+---------
+✓ Better maintainability (one file per concern)
+✓ Reusability (common prompts shared)
+✓ Flexibility (mix and match as needed)
+✓ Clearer separation (food vs non-food)
+✓ Easier testing (test individual sections)
+✓ Version control friendly (smaller diffs)
+✓ Token optimization (exclude unnecessary sections)
+
+FILES:
+------
+Python:
+- prompt_loader.py: Basic helper functions
+- langchain_prompts.py: LangChain integration (MAIN API)
+- gemini_integration_example.py: Complete working example
+
+Text Prompts:
+- 1 classification file
+- 7 common files + 1 schema (JSON)
+- 4 food-specific files
+- 2 non-food-specific files
+
+BACKWARD COMPATIBILITY:
+-----------------------
+Original prompt (backend/default_prompt.txt) is preserved.
+New code should use modular prompts.
+Old code can continue using default_prompt.txt during migration.
+

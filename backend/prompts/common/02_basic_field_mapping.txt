@@ -1,0 +1,21 @@
+**Basic Field Mapping Instructions:**
+
+**Map Keys:** Map the following keys using below mapping table:
+- raw json key `product_name` -> `product_name`
+- raw json key `brand_name` -> `brand_name`
+- raw json key `customer_product_category` -> `customer_product_category`
+- raw json key `supplier_name` -> `supplier_name`
+- raw json key `supplier_location` -> `supplier_location`
+- raw json key `location_of_sale` -> `location_of_sale`
+- raw json key `store_losses_perc` -> `store_losses`
+- raw json key `barcode` -> `barcode`
+- raw json key `customer_product_category` -> `customer_product_category`
+- raw json key `customer_product_subcategory` -> customer_product_subcategory
+- raw json key `customer_product_type` -> `customer_product_type`
+- raw json key `sku_client_id` -> `sku_client_id`
+- raw json key `customer_sku_version` -> `version`
+- raw json key `product_description` -> `product_description`
+- raw json key `supplier_description` -> `supplier_description`
+
+**Extract Nested Values:** Extract values from nested objects. For example, get `supplier_name` from `supplier.name` and `net_weight` from `net_weight.value`.
+

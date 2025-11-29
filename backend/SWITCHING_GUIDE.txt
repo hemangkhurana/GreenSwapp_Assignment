@@ -1,0 +1,75 @@
+QUICK SWITCHING GUIDE
+=====================
+
+File: backend/app/main.py
+Line: ~136 (in run_default_prompt function)
+
+CURRENTLY ACTIVE: ORIGINAL WAY
+-------------------------------
+
+tasks = [
+    run_one_original(i, request.data)    # <-- This line is ACTIVE
+    for i in range(request.num_runs)
+]
+
+
+TO SWITCH TO NEW MODULAR WAY:
+------------------------------
+
+Step 1: Comment out the original line
+Step 2: Add the modular line
+
+tasks = [
+    # run_one_original(i, request.data)   # <-- Comment this out
+    run_one_modular(i, request.data)      # <-- Add this line
+    for i in range(request.num_runs)
+]
+
+
+TO SWITCH BACK TO ORIGINAL:
+----------------------------
+
+Step 1: Uncomment the original line
+Step 2: Comment out the modular line
+
+tasks = [
+    run_one_original(i, request.data)     # <-- Uncomment this
+    # run_one_modular(i, request.data)    # <-- Comment this out
+    for i in range(request.num_runs)
+]
+
+
+THAT'S IT!
+----------
+No other changes needed anywhere else.
+The API endpoint remains the same.
+The frontend doesn't need any changes.
+Just restart the backend server after switching.
+
+
+WHAT EACH WAY DOES:
+-------------------
+
+ORIGINAL (run_one_original):
+├─ Load default_prompt.txt
+├─ Inject JSON data
+├─ 1 LLM call
+└─ Return result
+
+NEW MODULAR (run_one_modular):
+├─ Step 1: Classification (food/non-food)
+│  └─ 1 LLM call with classification prompt
+├─ Step 2: Transformation
+│  ├─ If food: use food prompts
+│  ├─ If non-food: use non-food prompts
+│  └─ 1 LLM call with transformation prompts
+└─ Return result
+
+
+QUICK TEST:
+-----------
+1. Make the change in main.py
+2. Restart backend: uvicorn app.main:app --reload
+3. Send request to: POST http://localhost:8000/api/run/default
+4. Both ways should return similar JSON output
+

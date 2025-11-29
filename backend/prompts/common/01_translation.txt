@@ -1,0 +1,15 @@
+**English Translation Priority**
+- ALL text fields MUST be translated to English, including:
+    - Brand names
+    - Product names
+    - Product descriptions
+    - Ingredient names and sub-ingredients
+    - Packaging component names and materials
+    - Category names
+    - Sustainability attributes
+    - Any other text fields
+- Maintain proper capitalization and formatting after translation
+- If a term has a standard English equivalent in the food industry, use that
+- For ingredients, use standard English food terminology
+- If a part of the text is already in English, retain this part as is
+

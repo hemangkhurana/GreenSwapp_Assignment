@@ -1,0 +1,4 @@
+**Null Handling Instructions:**
+
+If a value is missing or `null` in the raw data, use `None` in the output for single values (like `gross_weight`) and an empty list `[]` for lists (like `sustainability_attributes`), as defined in the schema.
+

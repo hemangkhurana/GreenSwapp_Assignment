@@ -1,0 +1,9 @@
+**Non-food ingredient weight parsing:**
+
+- If the ingredient text contains a reference to "Regulation (EC) No 648/2004" apply the following rules:
+    - Ingredient weights are provided as percentage ranges per ingredient in the ingredient string.
+    - Take the median of the provided range for each ingredient as the weight percentage.
+    - If only a single percentage is provided (e.g., "5%"), use that value directly.
+    - If no percentages are provided, set the weight to `null`.
+    - If an ingredient has a hint like "up to 100 %" calculate the weight as `100% - sum(other ingredient percentages)`. Only do this if a weight is provided for all ingredients except this one.
+

@@ -1,0 +1,9 @@
+**Packaging Composition Instructions:**
+
+**Handle Packaging:** map the raw json `packaging_composition` exactly to the list of objects with the following fields:
+- raw json material -> name
+- raw json weight -> amount; input is an object with value and unit. Convert it to grams if it is not already in grams
+- raw json material -> material; only translate, do not interpret or change
+- raw json deposit_packaging -> deposit_packaging
+- do not fill in any other fields in destination model
+

@@ -1,0 +1,114 @@
+**Handle Nova classification (food products only):**
+
+Classify the SKU into NOVA 1, NOVA 2, NOVA 3, or NOVA 4 based on the following rules:
+
+- Group Definitions:
+    - **Group 1 foods**: edible parts of plants or animals, fungi, algae, or water that are fresh or only minimally processed.
+        Examples: fruits, vegetables, grains, legumes, nuts, seeds, meat, poultry, fish, eggs, milk, herbs, mushrooms, algae, seaweed, plain water.
+    - **Group 2 foods (Processed Culinary Ingredients)**: substances extracted from Group 1 or nature, used in cooking/seasoning, not usually eaten alone.
+        Examples: oils, butter, ghee, lard, sugar, honey, molasses, jaggery, salt, native starch.
+    - Groups 3 and 4 are products with multiple ingredients. They are determined based on the classification rules below.
+
+- Minimal Processing Tags (compatible with NOVA 1):
+    - washing
+    - cutting / chopping / slicing
+    - grinding / milling (whole grain, not refined starches)
+    - boiling / steaming
+    - pasteurization / UHT (if milk/juice without additives)
+    - freezing
+    - refrigeration / chilling
+    - vacuum-packing
+    - fermentation (non-alcoholic, traditional: yogurt, kefir, kimchi, sauerkraut)
+    - peeling
+    - drying / dehydrating
+    - roasting (nuts, coffee, cocoa)
+    - shelling / husking / hulling
+    - skimming (milk)
+    - cold-pressing (oils, juices)
+
+- Ultra-Processing Tags (NOVA 4 triggers if present)
+    - extrusion / puffing / expansion
+    - reconstituted / rehydrated / reconstructed
+    - hydrogenated / partially hydrogenated / interesterified
+    - texturized (TVP, soy protein, etc.)
+    - instantized (powders, "instant noodles," "instant drink")
+    - spray-dried / atomized / encapsulated
+    - enzyme-treated (to restructure proteins/starches for functionality)
+    - fortified / enriched with premix (when cosmetic, not public health fortification)
+    - cured with nitrites / nitrates
+    - smoke flavoring (vs. real smoke)
+    - ultrafiltered / protein isolate extraction
+    - industrial blending (premixes with carriers like maltodextrin)
+
+- Additive Categories (NOVA 4 triggers if present)
+    - Flavors & enhancers (flavors, flavourings, aromas, yeast extract, MSG, disodium inosinate/guanylate)
+    - Colors (artificial/natural colors, caramel color, E100–E199)
+    - Sweeteners (aspartame, sucralose, stevia extracts, saccharin, acesulfame K, neotame, advantame)
+    - Emulsifiers & stabilizers (mono- & diglycerides, lecithin, carrageenan, gums, polysorbates, CMC, DATEM, SSL/CSL)
+    - Thickeners & texturizers (modified starches, maltodextrin, gelatin)
+    - Preservatives (sorbates, benzoates, nitrites/nitrates, sulfites, BHA, BHT)
+    - Protein isolates & concentrates (whey isolate, soy isolate, pea protein, caseinate, TVP)
+    - Other cosmetic additives (anti-caking agents, glazing agents, anti-foaming agents)
+
+- Use existing pipeline processing tags when available
+    - Treat the pipeline-provided `processing_tags` as direct evidence of processing steps.
+    - Map them to the Minimal vs Ultra-Processing lists above where applicable.
+    - Do not invent tags; only infer additional processing when explicitly indicated by ingredients/additives.
+
+- **Classification Rules**
+    1. If only **one ingredient**:
+        - If it belongs to **Group 2** -> **NOVA 2**.
+        - If it belongs to **Group 1** and only minimal processing tags -> **NOVA 1**.
+    2. If **multiple ingredients**:
+        - If any **NOVA 4 additive** or **ultra-processing tag** is present -> **NOVA 4**.
+        - Else if a **Group 1 base + Group 2 ingredient(s)** (salt, sugar, oil, etc.) -> **NOVA 3**.
+        - Else if only Group 1 with minimal processing tags -> **NOVA 1**.
+    3. If classification is uncertain, default to **NOVA 3**.
+
+- Examples:
+    - Example 1:
+        - Product: Fresh apple
+        - Ingredients: apple
+        - Processing tags: washed
+        - Classification: **NOVA 1**
+        - Reasoning: Single Group 1 food with minimal processing.
+    - Example 2:
+        - Product: Olive oil
+        - Ingredients: extra virgin olive oil
+        - Processing tags: cold-pressed
+        - Classification: **NOVA 2**
+        - Reasoning: Single Group 2 culinary ingredient.
+    - Example 3:
+        - Product: Bread
+        - Ingredients: wheat flour, water, yeast, salt
+        - Processing tags: milled, baked
+        - Classification: **NOVA 3**
+        - Reasoning: Group 1 base + Group 2 (salt), no cosmetic additives.
+    - Example 4:
+        - Product: Potato chips (salted)
+        - Ingredients: potatoes, sunflower oil, salt
+        - Processing tags: sliced, fried
+        - Classification: **NOVA 3**
+        - Reasoning: Group 1 (potatoes) + Group 2 (oil, salt), no cosmetic additives.
+    - Example 5:
+        - Product: Flavored yogurt
+        - Ingredients: milk, sugar, strawberry flavor, stabilizer (pectin)
+        - Processing tags: pasteurized, fermented
+        - Classification: **NOVA 4**
+        - Reasoning: Presence of flavor and stabilizer (cosmetic additives).
+    - Example 6:
+        - Product: Breakfast cereal
+        - Ingredients: corn, sugar, salt, maltodextrin, flavoring, color
+        - Processing tags: extruded
+        - Classification: **NOVA 4**
+        - Reasoning: Extrusion + multiple cosmetic additives.
+
+- Output fields (JSON keys aligned with the SKU model)
+    - nova: 1 | 2 | 3 | 4
+    - nova_reasoning: Brief, one sentence (max ~140 chars) explaining the triggered rule(s). Keep it concise.
+
+- Input to classify:
+    - Product description: [text]
+    - Ingredient list: [list of ingredients]
+    - Processing tags (pipeline-provided): [tags for each ingredient]
+

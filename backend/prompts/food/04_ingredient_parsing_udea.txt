@@ -1,0 +1,96 @@
+**Ingredient Parsing Logic - UDEA System Formatting Rules (food products only):**
+
+**Parse Ingredients:** The `ingredient_composition` in the raw data is often a single string. You must parse this string following the instructions below:
+- Set `ingredient_composition` as a nested list of objects, where each object has a "name" and an optional "subingredients" key. identify each individual ingredient and its sub-ingredients. For composite ingredients (e.g., "biscuit (wheat flour, sugar)"), extract the sub-ingredients into a nested `subingredients` list.
+
+When parsing ingredient lists, follow these specific formatting rules that are controlled by the UDEA system and suppliers. Do not add speculative information about ingredients, for example stating that it contains gluten unless it is explicitly mentioned in the string.
+
+**CRITICAL: Preserve Ingredient Order**
+- The order of ingredients in the output JSON MUST exactly match the order they appear in the input string
+- Ingredients are typically listed in descending order by weight/percentage, which is important for food labeling compliance
+- Maintain the same sequence when parsing complex ingredients with sub-ingredients
+- Do not reorder, sort, or alphabetize the ingredient list
+
+**CRITICAL: Preserve Parent-Child Relationships**
+- When ingredients contain sub-ingredients (indicated by parentheses), maintain the exact hierarchical structure
+- Parent ingredients should contain their sub-ingredients in the "subingredients" array
+- Sub-ingredients should be nested under their parent ingredient, not flattened to the main level
+- Preserve the order of sub-ingredients within each parent ingredient
+- Do not promote sub-ingredients to main ingredients or demote main ingredients to sub-ingredients
+
+**Asterisks (*):** Mark organic ingredients, usually denoted by "* van gecontroleerde biologische landbouw" or "*= Biologisch"
+- Example: "suiker*" -> Ingredient name "sugar" with sustainability attribute "organic_farming"
+
+**Capital Letters:** Allergen warnings
+- These indicate the presence of allergens in the ingredient. Common allergens: GLUTEN, MELK (milk), EI (egg), etc. 
+- Only add allergens that are explicitly mentioned in the string.
+- Example: "gepasteuriseerde geitenMELK" -> "Pasteurized goat's milk"
+
+**Parentheses ():** Multiple types of information
+- **Allergen information:** (GLUTEN), (MELK) - specific allergen warnings
+- **Percentages:** (21.29%) - ingredient percentages of a given subingredient (not the product), such as how much fat is in a cheese. It should not be confused with the percentage of the ingredient in the product
+- **Sub-ingredients:** (ongeraffineerde rietsuiker*, water) - ingredients within ingredients
+- Example: "boter (MELKVET)" -> "butter (milk fat)"
+
+**"o.a." and "including" in parentheses:** Remove parenthetical sub-ingredients when preceded by "o.a." or "including"
+- Format: "ingredient_name (o.a. subingredient1, subingredient2)" or "ingredient_name (including subingredient1, subingredient2)"
+- Rule: Remove the entire parenthetical content and keep only the main ingredient name
+- Example: "kruiden en specerijen* (o.a. komijnzaad*)" -> "kruiden en specerijen*"
+- Example: "herbs and spices (including cumin seed)" -> "herbs and spices"
+- Create a single ingredient entry for the main ingredient name without the parenthetical sub-ingredients
+
+**Percentages:**  
+- The percentage of a main ingredient, should be kept as the percentage of the ingredient in the product.
+- Example: "Raspberry-Elderberry Yogurt" with ingredient "5% frambozen*" -> raspberries.percentage = 5
+- Ingredient percentages of a given subingredient (not the product), such as how much fat is in a cheese. It should not be confused with the percentage of the ingredient in the product, so it should be kept in the title but not in the percentage field
+- Example: roomkaas 16,5% -> cream cheese 16,5%
+
+**Commas:** Ingredient separation
+- Separate individual ingredients in the list
+- Example: "suiker, zout, peper" -> ["sugar", "salt", "pepper"]
+
+**Colons:** Categories with specific ingredients
+- Rule: Extract only the individual ingredients from the group, removing the group name and colon
+- Format: "category: specific_ingredient1, specific_ingredient2, etc."
+- Example1: "rijsmiddel: natriumbicarbonaat" -> "sodium bicarbonate"
+- Example2: "Corn starch, raising agents: ammonium hydrogen carbonate, monopotassium tartrate, sodium hydrogen carbonate; sea salt 2.3%, emulsifier: soy lecithin; thickener: guar gum" -> "Corn starch, ammonium hydrogen carbonate, monopotassium tartrate, sodium hydrogen carbonate, sea salt 2.3%, soy lecithin, guar gum"
+
+**Spacing and formatting:** All whitespace and layout
+- Preserve the original structure and hierarchy
+- Handle line breaks, tabs, and other formatting elements appropriately
+
+**Example of Complex Ingredient Parsing for food SKU:**
+- **Input String:** "Deeg (TARWEBLOEM*, ROOMBOTER (MELKVET), water, zout), 50+ KAAS (gepasteuriseerde KOEMELK, aardappelzetmeel, zout, zuursel, microbieel vegetarisch stremsel), rijsmiddel: natriumbicarbonaat *= Biologisch"
+- **Expected JSON Output (NOTE: Order and parent-child relationships are preserved exactly as in input):**
+```json
+{{
+    "ingredient_composition": [
+    {{
+        "name": "Dough",
+        "subingredients": [
+        {{ "name": "Organic wheat flour" }},
+        {{ 
+            "name": "Butter",
+            "subingredients": [{{ "name": "Milk fat" }}]
+        }},
+        {{ "name": "Water" }},
+        {{ "name": "Salt" }}
+        ]
+    }},
+    {{
+        "name": "Cheese 50+",
+        "subingredients": [
+        {{ "name": "Pasteurized cow's milk" }},
+        {{ "name": "Potato starch" }},
+        {{ "name": "Salt" }},
+        {{ "name": "Lactic acid bacteria" }},
+        {{ "name": "Microbial vegetarian rennet" }}
+        ]
+    }},
+    {{
+        "name": "Leavening agent: sodium bicarbonate"
+    }}
+    ]
+}}
+```
+
